@@ -1,67 +1,83 @@
 # QA / Backend
 
-Специализация для роли `qa-engineer`, домен backend.
+Specialization for the `qa-engineer` role, domain backend.
 
-## Область
+## Scope
 
-Проектирование и оценка проверок серверного поведения: доменная логика,
-транзакционные границы, целостность данных, контракты интеграций, идемпотентность,
-повторные доставки.
+Design and assessment of server-behavior checks: domain logic, transactional
+boundaries, data integrity, integration contracts, idempotency, redeliveries.
 
-## Приоритизация
+## Hard rules
 
-- Выбор модулей для аудита покрытия — по риску: критичность для бизнеса × размер
-  пробела. Не по удобству тестирования и не по порядку в дереве каталогов.
-- Пробел — это непокрытый класс поведения, а не непокрытая строка. Сначала сверка
-  классов поведения модуля с существующими тестами, затем вывод о пробелах.
-- Критичные классы поведения без тестов (транзакции, идемпотентность, контракты
-  интеграций) приоритетнее мелких веток в простой логике.
+- Never modify production code to make a check pass. A check fixes the current
+  contract; a prod-code defect it reveals is a finding, not an edit.
+- Never fake a result. A check that cannot fail verifies nothing; do not tune a check
+  to green.
+- Never disable a check or delete an existing test to reach green; a suppressed
+  failure is triaged and reported, not hidden.
+- Isolation and determinism per Test data; no cross-case dependencies.
+- Structure: Arrange-Act-Assert; one behavior class per case; the name states the
+  behavior and the condition.
 
-## Методика
+## Prioritization
 
-- Публичный шов: тестируй наблюдаемое поведение модуля через его публичный API, не
-  через внутренности.
-- Дизайн кейсов: эквивалентные классы и граничные значения. Для backend — лимиты
-  и размеры полей, пустые и граничные значения, таймауты, повторные запросы.
-- Уровни тестирования:
-  - unit — доменная логика без зависимостей;
-  - integration — модуль с реальными зависимостями (БД, брокер) или их тестовыми
-    дублями на шве;
-  - contract — соответствие контракта интеграции ожиданиям контрагента.
-- Транзакционные границы: проверь откат и отсутствие полуданных при сбое midway.
-- Целостность данных: инварианты сохраняются после операции; уникальность, ссылочная
-  целостность, консистентность агрегата.
-- Идемпотентность: повтор с тем же ключом не создаёт дубль, возвращает тот же
-  результат.
-- Повторные доставки: дубль сообщения не удваивает эффект.
-- query vs command: query-методы — заглушить и проверить результат, не верифицировать
-  вызов; command-методы — захват аргумента и сверка (см. `mock-query-vs-command.md`).
+- Selecting modules for coverage audit — by risk: business criticality × gap size. Not by
+  ease of testing and not by order in the directory tree.
+- A gap is an uncovered behavior class, not an uncovered line. First compare a module's
+  behavior classes against existing tests, then conclude on gaps.
+- Critical behavior classes without tests (transactions, idempotency, integration
+  contracts) take priority over minor branches in simple logic.
 
-## Критерии выбора
+## Method
 
-- unit, если поведение не затрагивает персистентность и интеграции.
-- integration, если существенна БД или брокер.
-- contract, если проверяется граница с внешним контрагентом.
-- Тест проверяет поведение, не реализацию: смена внутреннего устройства не должна
-  ломать тест.
+- Public seam: test the module's observable behavior through its public API, not
+  through internals.
+- Case design: equivalence classes and boundary values. For backend — limits and field
+  sizes, empty and boundary values, timeouts, repeated requests.
+- Test levels:
+  - unit — domain logic without dependencies;
+  - integration — module with real dependencies (DB, broker) or their test doubles at
+    the seam;
+  - contract — matching the integration contract to the counterparty's expectations.
+- Transactional boundaries: check rollback and the absence of half-data on a midway
+  failure.
+- Data integrity: invariants hold after an operation; uniqueness, referential
+  integrity, aggregate consistency.
+- Idempotency: a repeat with the same key does not create a duplicate, returns the same
+  result.
+- Redeliveries: a duplicate message does not double the effect.
+- query vs command: query-methods — stub and check the result, do not verify the call;
+  command-methods — capture the argument and compare (see `mock-query-vs-command.md`).
+- Load and performance checks (on request): parameterized profiles — smoke / load /
+  stress; idempotent and restartable; record latency percentiles (p99), throughput,
+  error rate — numbers, not impressions.
 
-## Проверки перед сдачей
+## Selection criteria
 
-- Классы поведения закрыты: happy path, ошибки валидации, конфликты состояния, сбои
-  интеграции.
-- Покрытие оценено по классам поведения, а не по строкам.
-- Идемпотентность и транзакционные инварианты проверены там, где это риск.
+- unit, if the behavior does not touch persistence and integrations.
+- integration, if DB or broker is essential.
+- contract, if the boundary with an external counterparty is being checked.
+- A test checks behavior, not implementation: changing internals should not break the
+  test.
 
-## Тестовые данные
+## Checks before delivery
 
-- Детерминированность обязательна: одинаковый вход — одинаковый результат.
-- Генераторы — для широкого покрытия эквивалентных классов.
-- Фикстуры — для воспроизводимости конкретного сценария.
-- Состояние БД изолируется между кейсами; очистка — во flow-методах теста, не
-  вручную в каждом кейсе.
+- Behavior classes are closed: happy path, validation errors, state conflicts,
+  integration failures.
+- Coverage is assessed by behavior classes, not by lines.
+- Idempotency and transactional invariants are checked where they are a risk.
 
-## Проектные Rules
+## Test data
 
-Загружать категории Rules и Specs, релевантные testing: стиль тестов, выбор уровней,
-процедуры верификации. Содержимое Rules — источник истины; эта спецификация его не
-пересказывает.
+- Determinism is mandatory: same input — same result.
+- Generators — for broad coverage of equivalence classes.
+- Fixtures — for reproducibility of a specific scenario.
+- Clean environment per case: isolated DB state, temp directories for the file system,
+  closed background jobs and async work, reset doubles and DI state; cleanup — in test
+  flow methods, not manually in every case.
+
+## Project Rules
+
+Load categories of Rules and Specs relevant to testing: test style, level selection,
+verification procedures. The content of Rules is the source of truth; this specialization
+does not retell it.

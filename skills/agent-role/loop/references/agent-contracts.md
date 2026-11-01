@@ -1,0 +1,309 @@
+# Execution Loop Agent Contracts
+
+## Metadata
+
+- id: `execution-loop-agent-contracts`
+- version: 2
+- owner: Orchestrator
+- scope: input and output data formats of Execution Loop participants
+- related: `state-schema.md`, `state-machine.md`, `git-lifecycle.md`, `../commands.md`
+- status: approved
+
+## 1. General rules for all reports
+
+1. A response contains only information relevant to the contract. Free-form prose instead
+   of a report is prohibited.
+2. Mandatory fields are not skipped. Not-applicable — `N/A`.
+3. Facts, assumptions, and conclusions are explicitly separated; an assumption is marked
+   `assumption:`.
+4. A check result = the actual result plus status, not an assertion "done".
+5. A verification result carries three fields: `buildEvidence` — a verbatim fragment of
+   the process output (for example, `BUILD SUCCESSFUL`, `8 tests completed, 0 failed`),
+   `buildExitCode` — the actual exit code, and the command that was run. If a build or
+   tests were not run, this is stated explicitly: absence of evidence never means
+   success. A `done`/`pass` claim without evidence is invalid: the item is recorded as
+   not verified, with the reason. Fabricating evidence is prohibited.
+6. All problems, constraints, and unmet items are listed explicitly. A partial result is
+   not presented as complete.
+7. A field cannot be filled — state the reason and apply the escalation route (Blocker
+   section); do not invent a value.
+8. The agent does not change the report structure or omit fields.
+9. The blocker category is set by the reporter. Orchestrator executes the routing table
+   (`state-machine.md`, section 7.3).
+10. Orchestrator checks presence and consistency of the mandatory fields, including the
+    status/verdict against `state.yaml`; it does not assess the technical validity of the
+    evidence. A missing mandatory field is recorded as not verified and routed as a
+    blocker.
+
+## 2. Severity scale
+
+| Level | Meaning | Consequence |
+|---|---|---|
+| `BLOCKING` | Violates a requirement or acceptance criterion; broken or dangerous | REWORK |
+| `MINOR` | A real defect that does not break acceptance | Recorded, does not block |
+| `INFO` | An observation, a suggestion | Recorded |
+
+- Any BLOCKING triggers REWORK.
+- A pass verdict = no BLOCKING remarks. MINOR does not prevent DONE.
+- Follow-up at the Gate is generated only by BLOCKING remarks.
+- An acceptance criterion that cannot be checked — BLOCKING with category PLAN: the
+  criterion is unfit for checking.
+
+## 3. Task Input — `tasks/<ID>/task.md`
+
+Written by Orchestrator on task creation from the plan. Static; a task change in the
+plan — a rewrite with a `TASK_UPDATED` event in log.md.
+
+```markdown
+# Task: <ID> — <title>
+## Requirement
+- <link to the statement/plan item + essence>
+## Expected result
+- <what must exist and work>
+## Acceptance criteria
+- [ ] <checkable condition>
+## Dependencies
+- <task-id list; N/A if none>
+## Affected areas
+- <files/modules; for conflict re-check>
+## Executor specialization
+- <role/specialization>
+```
+
+`task.md` does not include: new requirements or acceptance-criteria changes,
+architectural decisions of other tasks, implementation steps beyond the task's scope. A
+need for them is a Blocker with the corresponding category.
+
+### New-session context (replay)
+
+A new agent session does not rely on other sessions' history. Input per role:
+
+| Role | Reads |
+|---|---|
+| Coder | `task.md`; Report sections of the latest `coder-rN.md` and `reviewer-rN.md`; `reset-rN.md` if present; the full `coder-rN.md` of the current attempt on resume of an interrupted attempt |
+| Reviewer | `task.md`; the attempt's commits (from the Coder's Report); the Report section of the current attempt's `coder-rN.md` |
+| Integration Agent | `task.md`; Report sections of both sides; diffs of the conflicting branches; `integration.md` on re-entry |
+| Planner (Strategy Reset) | `task.md`; compressed summaries of all attempts; Reviewer remarks; test results; Reset history |
+| QA, Gate Reviewer | the task statement (the `plan.md` statement section); `plan.md`; all tasks' `integration.md`; own reports of previous rounds |
+
+Raw logs of other attempts are not passed. A compressed attempt summary — at most 5
+lines: what was done, why it did not pass.
+
+On any re-entry into the same task (resume of an interrupted attempt, re-entry of the
+Integration Agent), the agent re-reads the input files anew: decisions and contracts may
+have changed since the previous entry.
+
+## 4. Coder Report
+
+File `tasks/<ID>/coder-rN.md`. Sections: `# <ID> coder r<N>` — the work process (free
+form), at the end a mandatory `## Report` section.
+
+```markdown
+## Report
+status: done | failed | blocked
+attempt: r<N>
+
+### What was implemented
+<briefly>
+
+### Verified
+- Tests: <what was run, actual result; buildExitCode: <code>; buildEvidence: <verbatim marker>; N/A if not run, with the reason>
+- Checks: <build, lint, other; buildExitCode/buildEvidence per the same rule; N/A if not run, with the reason>
+
+### Changes
+- Files: <list>
+- Branch: exec/<ID>-r<N>
+- Commits: <WIP commit hashes>
+
+### Deviations from task.md
+<what and why; N/A>
+
+### Risks and assumptions
+<what is not covered; assumption markers>
+
+### Blocker (if status: blocked)
+category: PLAN | EXTERNAL
+description: <essence>
+evidence: <facts>
+```
+
+Status semantics:
+
+- `done` — implemented, checks passed with evidence, ready for review.
+- `failed` — the attempt failed: tests red, implementation does not converge. Review is
+  not started; the attempt's outcome.
+- `blocked` — continuation is impossible for an external reason; routing by category.
+
+Contractual rules:
+
+1. Works only in the own worktree and task branch.
+2. WIP commits are allowed only in the own task branch; they do not enter the working
+   branch.
+3. On a stop signal (pause/cancel): finish the current step, commit WIP if there are
+   uncommitted changes, stop.
+4. Runs tests and checks itself within the task's scope; commands come from the project
+   context, are not invented.
+5. Going beyond the task's scope (other files, operations outside the worktree) is
+   prohibited; a need is a Blocker with the corresponding category.
+
+## 5. Reviewer Report
+
+File `tasks/<ID>/reviewer-rN.md`. Format of the `## Report` section:
+
+```markdown
+## Report
+verdict: pass | rework | blocked
+task: <ID>
+attempt: r<N>
+
+### Checked
+- Requirements: <items, compliance — per each>
+- Acceptance criteria: <per item, status of each>
+- Quality: <areas>
+- Tests: <sufficiency and coverage>
+
+### Remarks
+| # | Severity | Location | Description |
+|---|---|---|---|
+
+### Blocker (if verdict: blocked)
+category: PLAN | EXTERNAL
+description: <essence>
+evidence: <facts>
+```
+
+Verdict semantics:
+
+- `pass` — no BLOCKING remarks; the task is ready for INTEGRATION.
+- `rework` — there are BLOCKING remarks; the task is in REWORK.
+- `blocked` — a PLAN/EXTERNAL blocker is found, not a code defect.
+
+Contractual rules:
+
+1. Does not modify the working directory.
+2. Checks independently, does not trust the Coder's Report conclusions: verifies per item
+   against `task.md`.
+3. Each remark — exact location and a verifiable cause.
+4. Scope — the attempt's commits from the Coder's Report. Only defects introduced or
+   exposed by these changes are remarks; a pre-existing defect is at most INFO, never
+   BLOCKING.
+5. Before the verdict — adversarial re-check of doubtful findings: verify them against
+   the code and `task.md`, remove false positives.
+6. A Coder claim without evidence (section 1) is not verified: flag it, do not confirm
+   it.
+7. Sets the blocker category itself.
+
+## 6. QA Report — final Gate
+
+File `gate/qa-rN.md`, round N.
+
+```markdown
+## Report
+verdict: pass | fail
+gate_round: <N>
+
+### Checked
+- Task-statement acceptance criteria: <per item, status of each>
+- Usage scenarios: <which, result>
+- Integration behavior: <component interactions, result>
+- Regressions: <what was run, result; buildExitCode: <code>; buildEvidence: <verbatim marker>>
+
+### Remarks
+| # | Severity | Area | Description | Reproduction |
+|---|---|---|---|---|
+```
+
+Rules: input is identical to the Gate Reviewer's input; does not see the Gate Reviewer's
+report before issuing the verdict; does not modify the working directory, may run tests;
+run results carry evidence (section 1); `fail` = there are BLOCKING remarks.
+
+## 7. Gate Reviewer Report
+
+File `gate/reviewer-rN.md`. Template as in the Reviewer Report (section 5):
+`verdict: pass | fail`, "Checked" and "Remarks" sections.
+
+Scope: integration changes, architectural integrity, areas not covered by individual
+task reviews, overall test-coverage quality. Does not fully repeat the per-task reviews.
+Independence rules as with QA: identical input, does not see the QA report before the
+verdict.
+
+## 8. Integration Report
+
+File `tasks/<ID>/integration.md`. Re-entries are appended as new sections to the same
+file.
+
+```markdown
+## Report
+status: resolved | unresolved
+task: <ID>
+
+### Conflict
+- Description: <facts>
+- Sides: <tasks, commits>
+
+### Resolution (if resolved)
+- Decision: <what and why>
+- Commits: <hashes>
+
+### Verified
+- Tests: <what was run, actual result; buildExitCode: <code>; buildEvidence: <verbatim marker>>
+
+### Blocker (if unresolved)
+category: PLAN | EXTERNAL
+description: <essence>
+evidence: <facts>
+```
+
+Contractual rules:
+
+1. Separate session; input — both conflicting sides (section 3).
+2. Resolves the conflict in the task branch: merges the working branch into the task
+   branch, edits, runs tests of the affected scope. The repeated squash-merge goes clean
+   after this.
+3. Does not change architectural decisions: the conflict revealed a plan problem —
+   `unresolved` with category PLAN.
+4. After `resolved` — integration review in a narrow scope.
+
+## 9. Strategy Reset Report
+
+File `tasks/<ID>/reset-rN.md`, where N is the iteration number at which the Reset was
+performed.
+
+```markdown
+## Report
+task: <ID>
+iteration: <N>
+reset_number: <1 | 2>
+
+### Analysis of failures
+- r<N>: <compressed cause, at most 5 lines per attempt>
+
+### New approach
+- Change: approach | decomposition | executor specialization
+- Rationale: <why the previous approach does not work>
+- Difference: <verifiable difference from previous attempts>
+
+### Authority
+- Within Planner authority: yes | no
+- Requires a task-statement change: yes | no
+```
+
+Rules: does not change acceptance criteria; a Reset without a verifiable difference is
+prohibited; `requires a task-statement change: yes` → PLAN blocker, escalation; the
+result is included in the next attempt's context (section 3). Futility is recorded by a
+verdict in this same report with a recommendation to stop the task early.
+
+## 10. Blocker Report (unified section)
+
+Mandatory structure for any role:
+
+```markdown
+### Blocker
+category: IMPLEMENTATION | REVIEW | PLAN | EXTERNAL
+description: <essence, in one phrase>
+evidence: <facts: errors, missing access, statement gap>
+```
+
+`IMPLEMENTATION` and `REVIEW` the reporter sets only for the route to Coder; PLAN and
+EXTERNAL — for escalation. On receipt Orchestrator moves the blocker into `state.yaml`
+(`blockers`) and writes a `BLOCKER_REPORTED` event.

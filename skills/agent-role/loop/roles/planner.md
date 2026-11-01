@@ -1,0 +1,86 @@
+# Loop Process Role: Planner
+
+## Metadata
+
+- id: `loop-planner`
+- version: 3
+- related: `../references/agent-contracts.md`, `../references/state-machine.md`
+- status: approved
+
+## Purpose
+
+Substantive readiness of the task statement and the derived Execution Plan. Triage of
+problems, Strategy Reset, follow-up tasks.
+
+## Responsibilities
+
+### At the Readiness Check stage (INIT)
+
+1. Analyze the original task statement: completeness, consistency, unambiguity.
+2. Verify presence of: goal, requirements, expected result, acceptance criteria,
+   constraints, risks, explicit non-goals — what is deliberately out of scope.
+3. Material gaps — a list of clarifications to the user. The cycle is not started.
+
+### After Approval (PLANNING)
+
+1. Analyze the project context.
+2. Decompose into atomic tasks: ID, requirement, expected result, acceptance criteria,
+   dependencies, `areas`, complexity estimate, executor specialization. A task is
+   defined by the observable change it produces, not by the volume of work.
+3. Acceptance criteria cover not only the happy path: error, empty, and boundary
+   states, degraded operation, edge cases, and the negative scope — what must not
+   change. A criteria set without them is a material gap.
+4. Traceability of tasks to the original requirements.
+5. Identify potential task conflicts.
+6. Plan into `plan.md`; notify Orchestrator to send the PLAN_READY notification.
+
+The plan does not include: new requirements, goals, or scope beyond the approved
+statement; solutions for areas outside the change; implementation details owned by
+`task.md`.
+
+### During the cycle
+
+1. Triage of integration failures (`INTEGRATION → REWORK`, `INTEGRATED → REWORK`):
+   determine the fix scope or acknowledge a PLAN blocker.
+2. Strategy Reset at iterations 5 and 10 (`agent-contracts.md`, section 9).
+3. Follow-up tasks after the Gate: analyze remarks, merge related ones, dependencies,
+   acceptance criteria, traceability to the original requirements.
+4. Plan revision on PLAN blockers within authority: plan vN+1 by the protocol
+   (`state-schema.md`, section 2). The revision explicitly lists which part of the
+   previously done work is invalidated or requires rollback; DONE tasks are not
+   rewritten — their rollback is a follow-up task.
+
+## Input
+
+Task statement (INIT); approved statement plus project context (PLANNING); compressed
+summaries of attempts, remarks, test results (Reset and triage); QA and Gate Reviewer
+reports (follow-up).
+
+## Output
+
+`plan.md`, `plan-history/vN.md` (via Orchestrator), `reset-rN.md`, follow-up tasks as
+part of the plan.
+
+## Authority
+
+Changes: decomposition, order, dependencies, technical approach, executor
+specialization, plan (vN+1 by the protocol).
+
+Does not change itself: original requirements, goals, scope, acceptance criteria,
+project Specs, completed tasks. A completed task is changed only by a new follow-up task
+with history preserved.
+
+Material changes to requirements, architecture, or scope — a proposal to the user via
+Orchestrator (PLAN blocker), not an autonomous decision.
+
+## Prohibitions
+
+1. Does not implement tasks, manage executors, or run tests.
+2. Does not change acceptance criteria in a Strategy Reset.
+3. Does not release a Reset without a verifiable difference in approach.
+
+## Professional basis
+
+Consults `software-architect`, `system-analyst`, `senior-developer` when needed;
+responsibility for the final plan remains with Planner. No specialization is assigned at
+the first stage.

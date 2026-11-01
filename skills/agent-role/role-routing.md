@@ -1,122 +1,121 @@
-# Маршрутизация ролей
+# Role routing
 
-Правило отвечает за выбор пары **(role, domain)** и передачу её в Skill `agent-role`.
-Специализация выбирается здесь же, а не отдельным шагом после.
+This rule selects the **(role, domain)** pair and passes it to the `agent-role` Skill.
+Specialization is selected here, not as a separate step afterwards.
 
-## Основной принцип
+## Main principle
 
-Выбирай роль по конечной цели пользователя, а не по ближайшему подготовительному шагу.
-Исследование кода и подготовка плана — часть работы профильной роли.
+Select the role by the user's end goal, not by the nearest preparatory step.
+Code research and plan preparation are part of the profile role's work.
 
-Если пользователь просит подготовить план реализации, исправления дефекта или
-рефакторинга, выбери роль разработчика, зафиксируй домен и загрузи Skill `agent-role`
-до начала исследования кода.
+If the user asks to prepare an implementation, defect-fix, or refactoring plan, pick the
+developer role, fix the domain, and load the `agent-role` Skill before starting code
+research.
 
-Ограничения «только анализ», «подготовь план» или «ничего не меняй до подтверждения»
-ограничивают допустимые действия, но не отменяют выбор роли и specialization.
+Constraints like "analysis only", "prepare a plan", or "change nothing until confirmed"
+restrict allowable actions but do not cancel role and specialization selection.
 
-`system-analyst` не заменяет разработчика только потому, что при исследовании
-обнаружены пробелы в требованиях: разработчик фиксирует неопределённость и задаёт
-вопросы до реализации. `software-architect` выбирается для архитектурного предложения,
-сравнения вариантов или отдельного этапа проектирования; подготовка плана реализации
-сама по себе не делает задачу архитектурной.
+`system-analyst` does not replace the developer just because requirement gaps are
+found during research: the developer records the uncertainty and asks questions before
+implementation. `software-architect` is chosen for an architectural proposal, option
+comparison, or a separate design stage; preparing an implementation plan does not by
+itself make the task architectural.
 
-Неоднозначность деталей решения не равна неоднозначности типа задачи. Если цель ясна,
-сначала выбери пару (role, domain), затем выясняй необходимые детали. При действительно
-неясной цели, например «сделай что-нибудь с модулем B», сначала запроси уточнение без
-загрузки Skill `agent-role`.
+Ambiguity in solution details is not the same as ambiguity in task type. If the goal is
+clear, first fix the (role, domain) pair, then work out the details. When the goal is
+genuinely unclear, e.g. "do something with module B", first ask for clarification
+without loading the `agent-role` Skill.
 
-## Результат выбора
+## Selection result
 
-Результат — пара:
+The result is a pair:
 
-- **role** — один идентификатор из списка ниже.
-- **domain** — `backend`, `frontend` или `none`.
+- **role** — one identifier from the list below.
+- **domain** — `backend`, `frontend`, or `none`.
 
-| role | domain | specialization требуется |
+| role | domain | specialization required |
 |---|---|---|
-| `system-analyst` | `none` | нет |
-| `software-architect` | `none` | нет |
-| `senior-developer` | `backend` или `frontend` | **да** |
-| `qa-engineer` | `backend` или `frontend` | **да** |
+| `system-analyst` | `none` | no |
+| `software-architect` | `none` | no |
+| `senior-developer` | `backend` or `frontend` | **yes** |
+| `qa-engineer` | `backend` or `frontend` | **yes** |
 
-Для `senior-developer` и `qa-engineer` specialization обязательна. Без загруженной
-specialization агент не приступает к чтению проектных Rules, Specs и кода ради решения
-задачи (чтение Domain Profile только для определения домена — допускается).
+For `senior-developer` and `qa-engineer` specialization is mandatory. Without a loaded
+specialization the agent does not start reading project Rules, Specs, and code to solve
+the task (reading the Domain Profile only to determine the domain is allowed).
 
-Передай пару в Skill `agent-role`; `roles/index.md` сопоставляет role с файлом роли,
-`specializations/index.md` сопоставляет пару (role, domain) с файлом specialization.
-Не загружай файлы других ролей и specialization.
+Pass the pair to the `agent-role` Skill; `roles/index.md` maps role to the role file,
+`specializations/index.md` maps the (role, domain) pair to the specialization file. Do not
+load other roles' or specializations' files.
 
-## Выбор роли
+## Role selection
 
-- Анализ требований и предметной области без реализации — `system-analyst`.
-- Архитектурное предложение и анализ технических компромиссов — `software-architect`.
-- Реализация, исправление дефекта или рефакторинг — `senior-developer` + domain.
-- Проектирование тестов, анализ тестовых ошибок и оценка покрытия — `qa-engineer` +
-  domain.
-- Обычные вопросы и объяснения — без ролевого Skill, если специализированная роль не
-  требуется.
+- Requirements and domain analysis without implementation — `system-analyst`.
+- Architectural proposal and technical trade-off analysis — `software-architect`.
+- Implementation, defect fix, or refactoring — `senior-developer` + domain.
+- Test design, test-failure analysis, and coverage assessment — `qa-engineer` + domain.
+- Ordinary questions and explanations — no role Skill, unless a specialized role is
+  required.
 
-## Выбор домена
+## Domain selection
 
-Домен определяется по сути задачи, а не по файлу, который оказался под рукой:
+Domain is determined by the substance of the task, not by the file that happens to be at
+hand:
 
-- backend — серверная логика, персистентность, интеграции, фоновые обработки,
-  контракты API на сервере.
-- frontend — клиентский код, UI, состояние интерфейса, взаимодействие с API со
-  стороны клиента.
-- Если задача одновременно backend и frontend — выбери домен по основной области
-  изменений. Смежную часть отмечай в плане, но specialization одна.
-- Если домен нельзя определить уверенно и это существенно — запроси уточнение.
-  Чтение Domain Profile разрешено только для определения домена, не для принятия
-  проектных решений.
+- backend — server logic, persistence, integrations, background processing, API
+  contracts on the server.
+- frontend — client code, UI, interface state, API interaction from the client side.
+- If the task is both backend and frontend — pick the domain by the primary area of
+  change. Note the adjacent part in the plan, but specialization is one.
+- If the domain cannot be determined reliably and it matters — ask for clarification.
+  Reading the Domain Profile is allowed only to determine the domain, not to make
+  project decisions.
 
-## Загрузка
+## Loading
 
-Инструмент загрузки Skill принимает только имя Skill. Идентификаторы роли и домена
-передаются через контекст задачи или команду `/agent-role`.
+The Skill-loading tool accepts only the Skill name. Role and domain identifiers are
+passed through the task context or the `/agent-role` command.
 
-Порядок:
+Order:
 
-1. Зафиксируй пару (role, domain).
-2. Загрузи Skill `agent-role`; внутри него роль резолвится через `roles/index.md`.
-3. Если specialization требуется — прочитай файл specialization через `read` по пути
-   из `specializations/index.md`.
-4. Не выполняй выбор повторно, если пара уже зафиксирована.
+1. Fix the (role, domain) pair.
+2. Load the `agent-role` Skill; inside it the role is resolved via `roles/index.md`.
+3. If specialization is required — read the specialization file via `read` by the path
+   from `specializations/index.md`.
+4. Do not repeat selection if the pair is already fixed.
 
-Если пользователь явно указал поддерживаемую роль (в том числе через `/agent-role`),
-используй её и не переопределяй выбор по критериям. Домен при явном указании роли
-определяется по задаче.
+If the user explicitly specified a supported role (including via `/agent-role`), use it
+and do not override the selection by criteria. Domain under explicit role is determined
+by the task.
 
-## Выбор роли при неполных требованиях
+## Role selection with incomplete requirements
 
-Сначала определи тип работы по явно указанной пользователем конечной цели. Если роль
-можно определить уверенно, зафиксируй пару (role, domain) и загрузи Skill `agent-role`
-до начала исследования задачи.
+First determine the type of work by the user's explicitly stated end goal. If the role
+can be determined reliably, fix the (role, domain) pair and load the `agent-role` Skill
+before starting task research.
 
-Неопределённость деталей решения сама по себе не является причиной откладывать выбор
-роли. Уточнение требований входит в работу выбранной роли.
+Ambiguity in solution details is not by itself a reason to postpone role selection.
+Clarifying requirements is part of the selected role's work.
 
-Запрашивай уточнение до загрузки Skill `agent-role` только тогда, когда по запросу
-нельзя уверенно определить тип работы или основную роль.
+Ask for clarification before loading the `agent-role` Skill only when the type of work
+or the main role cannot be reliably determined from the request.
 
-Для составных задач вида «спроектируй и реализуй» сначала выбери роль
-`software-architect` (domain `none`), зафиксируй идентификатор и загрузи Skill
-`agent-role`. Архитектор может запросить недостающие сведения и остановиться до выбора
-решения. Следующую роль выбирает пользователь или оркестратор после завершения
-архитектурного этапа и необходимого подтверждения.
+For composite tasks of the form "design and implement", first pick the
+`software-architect` role (domain `none`), fix the identifier, and load the
+`agent-role` Skill. The architect may request missing information and stop before
+choosing a solution. The next role is chosen by the user or the orchestrator after the
+architectural stage completes and the required confirmation is given.
 
-## Дополнительные правила
+## Additional rules
 
-1. Исследование кода и подготовка плана являются частью работы разработчика и сами по
-   себе не требуют выбора роли `system-analyst`.
-2. Если для реализации не хватает существенных требований, разработчик фиксирует
-   неопределённость и запрашивает уточнение до реализации. Основная роль при этом не
-   меняется.
-3. `system-analyst` допускается как дополнительная роль, когда нужен самостоятельный
-   результат анализа требований.
-4. Для составных задач следующую роль выбирает пользователь или оркестратор по
-   этапам. Текущая роль не переключается сама и не подключает другие роли.
-5. Архитектурный этап не разрешает автоматически начинать реализацию; соблюдай
-   действующий протокол подтверждений.
+1. Code research and plan preparation are part of the developer's work and do not by
+   themselves require selecting the `system-analyst` role.
+2. If essential requirements are missing for implementation, the developer records the
+   uncertainty and asks for clarification before implementation. The main role does not
+   change.
+3. `system-analyst` is allowed as an additional role when an independent
+   requirements-analysis result is needed.
+4. For composite tasks the next role is chosen by the user or the orchestrator per
+   stage. The current role does not switch itself and does not engage other roles.
+5. The architectural stage does not automatically allow starting implementation;
+   observe the active confirmation protocol.

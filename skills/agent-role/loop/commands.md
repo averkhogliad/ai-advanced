@@ -1,0 +1,123 @@
+# Execution Loop Commands
+
+## Metadata
+
+- id: `execution-loop-commands`
+- version: 1
+- owner: Orchestrator
+- scope: behavior of cycle control commands and notification formats
+- related: `../references/state-machine.md`, `../references/state-schema.md`, `../references/git-lifecycle.md`, `../roles/orchestrator.md`
+- status: approved
+
+## General rules
+
+1. One mutation command at a time. `/status` — read, no restrictions.
+2. Step 0 of every mutation command: read `index.md`, `state.yaml`, the tail of
+   `log.md`; consistency check and closing of incomplete mutations by the recovery
+   protocol (`state-schema.md`, sections 6 and 9).
+3. Mutation commands run in the active Orchestrator session; when no active session
+   exists (PAUSED, BLOCKED, cycle inactive) the command opens a new one.
+4. Every transition is recorded by the WAL protocol (`state-schema.md`, section 5).
+
+## /execute-loop `<task-statement>`
+
+Argument: a file path or inline text. For a path — verify the file exists and is
+accessible before the Readiness Check. Missing/inaccessible → reject with a reason;
+step 2 is not performed.
+
+| # | Step | Actor | Outcome |
+|---|---|---|---|
+| 1 | Registry: does an active cycle exist? | Orchestrator | Yes → reject: plan_id + link to `/status`. No → step 2 |
+| 2 | Organizational Readiness Check: repository accessible; git correct; working dir and branch determined; no uncommitted changes; `worktrees_root` available for worktree creation | Orchestrator | Failure → report with the list of unresolved items; cycle is not created |
+| 3 | Substantive Readiness Check: goal, requirements, result, acceptance criteria, constraints, risks — complete and consistent | Planner | Material gaps → a list of clarifications to the user; cycle is not created |
+| 4 | Create `.execution/<plan-id>/` (state.yaml status READY, log.md, index.md entry), event READINESS_PASSED | Orchestrator | — |
+| 5 | Approval request: show the final task statement (goal, result, criteria, risks and mitigations), wait for explicit consent | Orchestrator | Refusal → delete the cycle structure, APPROVAL_DENIED notification. Cycle is not created |
+| 6 | Approval received → event APPROVAL, status PLANNING | Orchestrator | — |
+| 7 | Execution Plan into `plan.md` | Planner | Problem requiring the user → step 8; plan ready → step 9 |
+| 8 | Status BLOCKED, notification with the reason | Orchestrator | User decision → `/resume-loop` |
+| 9 | Create the working branch `exec/<plan-id>`; status RUNNING; PLAN_READY notification (plan, subtasks, dependencies, parallelization, number of coders) | Orchestrator | Then — Workflow `workflows/execution-loop.md` |
+
+## /status
+
+Read, always available, no mutations. Output:
+
+- cycle status, `plan_version`, `gate_rounds_used`;
+- task table: ID, status, iteration, branch;
+- active agents; blockers from state.yaml;
+- last 10 events of log.md;
+- git: working branch, active worktrees and task branches.
+
+No active cycle — a list of completed ones from `index.md`.
+
+## /pause-loop
+
+Preconditions: status RUNNING or GATE. Otherwise reject with a reason.
+
+1. Event PAUSE_REQUEST.
+2. Do not launch new tasks.
+3. To active agents — a stop signal: finish the current step, commit WIP, stop. Stop
+   timeout 2 minutes (configurable) → forced stop, event FORCED_STOP. Worktrees and
+   uncommitted changes are preserved.
+4. Check: no pending Git operations, worktrees match state.yaml.
+5. Do not mutate task statuses. `paused_from` = current status.
+6. Status PAUSED, event PAUSED, notification: stopped tasks, preserved worktrees.
+
+## /resume-loop
+
+Preconditions: status PAUSED or BLOCKED. Otherwise reject.
+
+1. Consistency check (`state-schema.md`, section 6): discrepancy → recovery; not
+   resolvable → stay in the current status, RECOVERY_FAILED notification with the list,
+   user decision.
+2. For BLOCKED: no active blockers in state.yaml; removal is recorded by UNBLOCK
+   events; if needed the plan is reassembled by Planner (vN+1). Blockers remain with no
+   executable tasks → reject with the list.
+3. Status → RUNNING (for PAUSED — `paused_from` RUNNING/GATE; from BLOCKED always
+   RUNNING).
+4. Incomplete tasks: status RUNNING preserved, iteration preserved. New coder sessions,
+   input — the full `coder-rN.md` of the current attempt (resume of the same attempt).
+5. Event RESUMED, notification: resumed tasks, blockers, gate round.
+
+## /cancel-loop
+
+Preconditions: cycle exists, status is not CANCELLED and not COMPLETED.
+
+1. Event CANCEL_REQUEST.
+2. Stop agents: as in `/pause-loop`, the same timeout.
+3. Do not start new Git operations; complete started ones.
+4. Preserve uncommitted changes: WIP commit into the task branch — by the coder on
+   stop, otherwise by Orchestrator on cleanup. Do not lose uncommitted changes.
+5. Delete only the cycle's worktree directories per the state.yaml list. Task branches
+   with commits are preserved (attempt results are in them). The working branch is
+   preserved.
+6. Do not touch user resources: own ones — only per the state.yaml list.
+7. Status CANCELLED, event CANCELLED, final notification: preserved branches, deleted
+   worktrees, working branch state. Rollback is not performed.
+
+## Notification format
+
+```text
+LOOP <plan-id> | <status> | <EVENT>
+<essence, 1–3 lines>
+Action required: <no | what is required from the user>
+```
+
+Mandatory notification events:
+
+| Event | When | Action required |
+|---|---|---|
+| APPROVAL_REQUEST | final task statement shown | yes: consent or refusal |
+| APPROVAL_DENIED | Approval refused, structure deleted | no |
+| PLAN_READY | plan shown: subtasks, dependencies, parallelization | no, informational |
+| TASK_BLOCKED | task BLOCKED: category, what to decide | yes on PLAN/EXTERNAL |
+| LOOP_BLOCKED | no executable tasks, list of blockers | yes |
+| GATE_RESULT | QA and Gate Reviewer verdicts, round | yes on remarks |
+| COMPLETED | cycle finished: branch, task commits | no |
+| PAUSED / RESUMED | state, active tasks | no |
+| CANCELLED | preserved/deleted, branches | no |
+| RECOVERY_FAILED | check discrepancies, decision | yes |
+
+A material change to requirements, architecture, or scope is always accompanied by
+TASK_BLOCKED or LOOP_BLOCKED with category PLAN and Action required. Clarifications
+within the original requirements do not require a blocker. Silent scope expansion in
+notifications is prohibited.

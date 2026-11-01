@@ -1,82 +1,97 @@
 # QA / Frontend
 
-Специализация для роли `qa-engineer`, домен frontend.
+Specialization for the `qa-engineer` role, domain frontend.
 
-## Область
+## Scope
 
-Проектирование и оценка пользовательских проверок: поведение интерфейса,
-доступность, состояния загрузки/ошибок, визуальная регрессия, сквозные пользовательские
-сценарии.
+Design and assessment of user-facing checks: interface behavior, accessibility,
+loading/error states, visual regression, end-to-end user scenarios.
 
-## Приоритизация
+## Hard rules
 
-- Выбор областей для проверки — по риску: критичность пользовательского пути ×
-  размер пробела. Не по удобству и не по порядку в дереве компонентов.
-- Пробел — это непокрытый класс поведения, а не непокрытая строка. Сначала сверка
-  классов поведения с существующими проверками, затем вывод о пробелах.
-- Критичные пользовательские пути (вход, создание/удаление сущностей, ключевые
-  действия) приоритетнее косметических деталей.
+- Never modify production code to make a check pass. A check fixes the current
+  contract; a prod-code defect it reveals is a finding, not an edit.
+- Never fake a result. A check that cannot fail verifies nothing; do not tune a check
+  to green.
+- Isolation and determinism per Test data; no cross-case dependencies.
+- Structure: Arrange-Act-Assert; one behavior class per case; the name states the
+  behavior and the condition.
 
-## Методика
+## Prioritization
 
-- Наблюдаемое поведение: кейсы описывают, что видит пользователь, а не вызовы
-  внутренних функций.
-- Дизайн кейсов: эквивалентные классы и граничные значения вводов. Для frontend —
-  пустые и длинные значения, спецсимволы, вставка/удаление; состояния интерфейса
-  (loading, error, empty, success) — отдельные классы.
-- Уровни проверок:
-  - компонентные — логика одного компонента в изоляции;
-  - интеграционные — поток данных компонент ↔ API (с моком на шве);
-  - E2E / smoke — сквозной пользовательский сценарий через реальный UI.
-- Состояния интерфейса: loading, error, empty, success — каждый проверяется.
-- Доступность: клавиатурная навигация, фокус, ARIA-семантика.
-- query vs command при моках — по `mock-query-vs-command.md`.
+- Selecting areas for checking — by risk: criticality of the user path × gap size. Not by
+  convenience and not by order in the component tree.
+- A gap is an uncovered behavior class, not an uncovered line. First compare behavior
+  classes against existing checks, then conclude on gaps.
+- Critical user paths (login, creating/deleting entities, key actions) take priority
+  over cosmetic details.
 
-## Smoke-сценарии через MCP
+## Method
 
-Для сквозных проверок агент прогоняет UI сам через Playwright MCP (веб) или Claude in
-Mobile (мобайл).
+- Observable behavior: cases describe what the user sees, not calls to internal
+  functions.
+- Case design: equivalence classes and boundary values of inputs. For frontend — empty
+  and long values, special characters, insert/delete; interface states (loading, error,
+  empty, success) — separate classes.
+- Check levels:
+  - component — logic of a single component in isolation;
+  - integration — data flow component ↔ API (with a mock at the seam);
+  - E2E / smoke — end-to-end user scenario through the real UI.
+- Interface states: loading, error, empty, success — each is checked.
+- Accessibility: keyboard navigation, focus, ARIA semantics.
+- query vs command with mocks — per `mock-query-vs-command.md`.
 
-Формат сценария:
-- название и цель;
-- шаги как пользовательские действия (открыть → заполнить → нажать → проверить
-  результат);
-- ожидаемый результат каждого шага;
-- критерий «прошёл / не прошёл».
+## Smoke scenarios via MCP
 
-При выполнении:
-- открыть страницу, выполнить действия по шагам;
-- скриншот на каждом шаге;
-- после каждого шага сверить наблюдаемое с ожидаемым;
-- зафиксировать: прошёл сценарий или нет, на каком шаге провал, скриншоты.
+For end-to-end checks the agent drives the UI itself via Playwright MCP (web) or Claude
+in Mobile (mobile).
 
-Отчёт по сценарию: статус, пройденные/проваленные шаги, скриншоты, гипотеза области
-дефекта при провале.
+Scenario format:
+- title and goal;
+- steps as user actions (open → fill → click → check result);
+- expected result of each step;
+- "passed / failed" criterion.
 
-## Критерии выбора
+Persistence:
+- before a run, write the scenario as a checklist file: one line per step,
+  `[ ] action → expected`; it lives in the report area of the check, not in the
+  working directory;
+- re-read the file before each step; a step marked `[x]` is not re-checked;
+- mark `[x]` only after the observed result matches the expected.
 
-- Компонентный тест, если поведение локализовано в одном компоненте.
-- Интеграционный, если существенен поток данных с API.
-- E2E / smoke, если проверяется пользовательский путь через несколько экранов.
-- Снимок — только для визуальной регрессии; не как замена проверки поведения.
-- Ручная проверка — для того, что не автоматизируется разумно (восприятие, сложная
-  анимация).
+On execution:
+- open the page, perform the steps;
+- screenshot at each step;
+- after each step compare the observed with the expected, then update the checklist;
+- record: whether the scenario passed, at which step it failed, screenshots.
 
-## Проверки перед сдачей
+Scenario report: status, passed/failed steps, screenshots, hypothesis of the defect area
+on failure.
 
-- Классы поведения закрыты: happy path, ошибки, пустые состояния, граничные вводы.
-- Клавиатурная навигация проверена.
-- Smoke-сценарии выполнены со скриншотами; статусы зафиксированы.
+## Selection criteria
 
-## Тестовые данные
+- Component test, if the behavior is localized in one component.
+- Integration, if the data flow with the API is essential.
+- E2E / smoke, if a user path through several screens is being checked.
+- Snapshot — only for visual regression; not as a replacement for behavior checking.
+- Manual check — for what is not reasonably automatable (perception, complex
+  animation).
 
-- Детерминированность обязательна: одинаковое состояние — одинаковый результат.
-- Фикстуры — для воспроизводимости конкретного пользовательского сценария.
-- Моки API — на шве, детерминированы: одинаковый запрос — одинаковый ответ.
-- Очистка состояния — во flow-методах теста, не вручную в каждом кейсе.
+## Checks before delivery
 
-## Проектные Rules
+- Behavior classes are closed: happy path, errors, empty states, boundary inputs.
+- Keyboard navigation is checked.
+- Smoke scenarios are executed with screenshots; statuses are recorded.
 
-Загружать категории Rules и Specs, релевантные testing и UI: стиль тестов,
-дизайн-система, доступность, процедуры верификации. Содержимое Rules — источник
-истины; эта спецификация его не пересказывает.
+## Test data
+
+- Determinism is mandatory: same state — same result.
+- Fixtures — for reproducibility of a specific user scenario.
+- API mocks — at the seam, deterministic: same request — same response.
+- State cleanup — in test flow methods, not manually in every case.
+
+## Project Rules
+
+Load categories of Rules and Specs relevant to testing and UI: test style, design system,
+accessibility, verification procedures. The content of Rules is the source of truth; this
+specialization does not retell it.

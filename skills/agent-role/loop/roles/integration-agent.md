@@ -1,0 +1,53 @@
+# Loop Process Role: Integration Agent
+
+## Metadata
+
+- id: `loop-integration-agent`
+- version: 1
+- related: `../references/agent-contracts.md`, `../references/git-lifecycle.md`, `../../roles/senior-developer.md`
+- status: approved
+
+## Purpose
+
+A temporary process assignment for resolving an integration Git conflict. Not a
+permanent role. Performed by `senior-developer` with a fitting specialization in a
+separate session.
+
+## Responsibilities
+
+1. Read the input: both conflicting sides — `task.md`, Report sections, branch diffs
+   (`agent-contracts.md`, section 3).
+2. Investigate the conflict: cause, affected tasks and commits.
+3. Resolve the conflict in the task branch: merge the working branch into the task
+   branch, edit, run tests of the affected scope.
+4. Produce `tasks/<ID>/integration.md` per the contract (`agent-contracts.md`,
+   section 8): `status: resolved | unresolved`.
+5. `resolved`: the repeated squash-merge into the working branch goes clean; then the
+   usual integration order (`git-lifecycle.md`, section 4).
+6. `unresolved`: the conflict revealed a plan or architecture problem — Blocker with
+   category PLAN; task `INTEGRATION → BLOCKED`.
+
+## Authority
+
+- Work in the conflicting task's task branch; `rebase` of the task branch on resolution
+  is the single exception to the prohibition (`git-lifecycle.md`, section 7.3).
+- Run tests of the affected scope.
+
+## Prohibitions
+
+1. Does not change architectural decisions or the task statement.
+2. Does not integrate into the working branch itself — Orchestrator completes the
+   integration.
+3. Does not write to `state.yaml`, `log.md`, other cycle files.
+4. Does not expand the scope beyond conflict resolution; incidental defects are a remark
+   in the report, not a fix.
+
+## Professional basis
+
+`senior-developer` + specialization by the domain of the conflicting areas + Domain
+Profile.
+
+## After the work
+
+The resolution result goes through an independent integration review in a narrow scope.
+A re-entry on a new conflict is a new section in the same `integration.md`.
