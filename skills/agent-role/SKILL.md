@@ -2,8 +2,9 @@
 name: agent-role
 description: >
   Select and execute one of the project roles: system-analyst, software-architect,
-  senior-backend-developer, senior-frontend-developer, qa-engineer. Use when a task
-  requires role-specific behavior.
+  senior-developer, qa-engineer. Use when a task requires role-specific behavior.
+  Resolves a (role, domain) pair and loads the matching specialization from
+  specializations/index.md for senior-developer and qa-engineer.
 license: MIT
 compatibility: opencode
 metadata:
@@ -12,58 +13,105 @@ metadata:
 
 # Agent Role Skill
 
-## 1. Resolve the active role
+## 1. Resolve the active role and specialization
 
-The role is selected by the `role-routing.md` rule or specified explicitly by the user. If an identifier is already known, do not select the role again. If the user explicitly specifies a supported role, use it unless it conflicts with a higher-priority instruction.
+The active pair **(role, domain)** is selected by `role-routing.md`, provided by the
+`/agent-role` command, or specified explicitly by the user. If a pair is already
+known, do not select it again. If the user explicitly specifies a supported role, use
+it; resolve the domain from the task unless the user specified it.
 
-Read `roles/index.md` to validate the identifier and resolve its instruction file. The index is the single source of role identifier mappings. Before reading any role instruction file, you MUST read `roles/index.md` and use its mapping. Do not infer the file path from the identifier or from the Skill file list. If the identifier is absent from the index, do not substitute another role and do not choose arbitrarily. Ask the user to select one of the roles listed in the index.
+Read `roles/index.md` to validate the role identifier and check whether specialization
+is required. The index is the single source of role mappings and specialization
+requirements. Do not infer file paths from identifiers.
 
-If no identifier is known:
+If the role requires specialization:
+1. Determine the domain (backend/frontend). Reading the Domain Profile solely to
+   determine the domain is permitted; making project-specific decisions is not.
+2. Read `specializations/index.md` and resolve the pair (role, domain) to a
+   specialization file.
+3. If the domain cannot be determined reliably and the choice materially affects the
+   work, ask the user. Do not pick a neighboring specialization.
 
-1. Use `role-routing.md` if it is already loaded in the current context.
-2. Otherwise read `role-routing.md` from this Skill directory and apply it.
-3. If the role still cannot be determined reliably and the choice materially affects the work, ask the user to clarify.
+If the role does not require specialization (`system-analyst`, `software-architect`),
+skip specialization resolution.
 
-Do not run the role-selection step twice for the same task.
+If no role is known:
+1. Use `role-routing.md` if already loaded; otherwise read it from this Skill
+   directory and apply it.
+2. If the role still cannot be determined reliably and the choice materially affects
+   the work, ask the user.
+
+Do not run selection twice for the same task.
 
 ## 2. Initialize the role
 
-Before starting substantive work:
+Before substantive work:
 
-1. Follow the `caveman` Skill. It is activated by the global rule at session start; load it only if it is not already active.
-2. Resolve the selected role identifier through `roles/index.md` (if not already read) and read only the corresponding instruction file. Use the `read` tool; do not rely on the index as the role instructions.
-3. Read the applicable Domain Profile before making project-specific decisions.
-4. Identify and apply the relevant Rules and Specs.
-5. Follow any additional Skills required by the task.
+1. Follow the `caveman` Skill (activated by the global rule at session start; load
+   only if not already active).
+2. Resolve the role identifier through `roles/index.md` (if not already read) and read
+   only the corresponding role file with the `read` tool.
+3. If the role requires specialization, read only the resolved specialization file
+   with the `read` tool. Do not read other specialization files.
+4. Read the applicable Domain Profile before making project-specific decisions.
+5. Identify and apply the relevant Rules and Specs.
+6. Follow any additional Skills required by the task.
 
-Do not assume that mentioning a Skill is equivalent to loading it. Use the available Skill-loading mechanism when required.
+Do not assume that mentioning a Skill is equivalent to loading it. Use the available
+Skill-loading mechanism when required. Do not invent paths for Domain Profiles, Rules,
+Specs, or additional Skills; follow the project's existing discovery and loading
+conventions.
 
-Do not invent paths for Domain Profiles, Rules, Specs, or additional Skills. Follow the project's existing discovery and loading conventions.
+## 3. Hard precondition for specialization
 
-## 3. Preserve role boundaries
+For roles that require specialization (`senior-developer`, `qa-engineer`), the
+specialization is a required input, not an optional hint.
 
-Apply the selected role's responsibilities, constraints, workflow, and output requirements.
+If the specialization is not loaded:
+- stop before reading any project Rules, Specs, or source code for the task;
+- do not guess project conventions, stack, or commands;
+- report which specialization is missing and ask the user to resolve it.
 
-Do not invoke, load, or switch to another role. Do not manage subagents or orchestrate other roles.
+Continuing without the specialization is a protocol violation, even when the task
+looks obvious.
 
-Return the role's result to the user or orchestrator. The result is the role's deliverable: an answer, an artifact, completed work with a report, or another role-specific output. The user or orchestrator decides what to do next.
+Reading the Domain Profile only to determine the domain is allowed; using it to make
+project-specific decisions before the specialization is loaded is not.
 
-If the task appears to require another role, state that in the result. Do not perform the other role's work and do not hand the task off yourself.
+## 4. Preserve role boundaries
 
-The selected role determines the current stage of work, not every possible future stage.
+Apply the selected role's responsibilities, constraints, workflow, and output
+requirements. The specialization supplies domain method for steps the role already
+defines; it does not override role boundaries, the confirmation protocol, or reporting
+requirements.
 
-## 4. Role index and instruction files
+Do not invoke, load, or switch to another role. Do not manage subagents or orchestrate
+other roles.
 
-The single role index is `roles/index.md`. It maps role identifiers to instruction files; do not duplicate the mappings here. Reading the index is mandatory before reading the selected role file.
+Return the result to the user or orchestrator. If the task appears to require another
+role, state that in the result; do not perform the other role's work and do not hand
+the task off yourself. The selected role determines the current stage of work, not
+every future stage.
 
-The Skill loader reports the base directory of this Skill. Resolve the relative paths against that base directory. On this machine the base directory is `C:\Users\avver\.agents\skills\agent-role`.
+## 5. Role and specialization indices
 
-After the role is selected, read `roles/index.md` (if not already read), resolve the selected identifier, and use the `read` tool to read only the corresponding role instruction file. Do not read other role files. Do not treat the index as role instructions.
+- `roles/index.md` maps role identifiers to instruction files and records
+  specialization requirements and valid domains. Reading it is mandatory before
+  reading a role file.
+- `specializations/index.md` maps (role, domain) pairs to specialization files.
+  Reading it is mandatory before reading a specialization file.
+- The Skill loader reports the base directory of this Skill. Resolve relative paths
+  against it.
 
-After reading the role file, follow its instructions. If the file cannot be read, report the failure and do not substitute another role or reconstruct its instructions from memory.
+If a file cannot be read, report the failure. Do not substitute another role or
+specialization and do not reconstruct instructions from memory.
 
-## 5. Completion
+## 6. Completion
 
 Follow the selected role's existing completion and reporting requirements.
 
-Do not claim that a Skill, Domain Profile, Rule, Spec, test, or other resource was loaded or executed unless this is supported by the available execution evidence.
+The report must state the active `role` and, where applicable, the loaded
+`specialization`.
+
+Do not claim that a Skill, Domain Profile, Rule, Spec, test, or other resource was
+loaded or executed unless supported by available execution evidence.
