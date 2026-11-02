@@ -14,28 +14,61 @@
 ```text
 .execution/
   index.md                     # registry of cycles
+  loop-log.md                  # append-only, loop-lifecycle events across all cycles
   <plan-id>/
     plan.md                    # current version of the Execution Plan
     plan-history/
       v1.md                    # previous plan versions
     state.yaml                 # current state, not history
-    log.md                     # append-only event journal
+    log.md                     # append-only event journal (WAL) of this cycle
     tasks/
       <task-id>/
         task.md                # subtask statement: requirement, dependencies, acceptance criteria. Static
-        coder-r1.md            # coder attempt 1; mandatory Report section at the end
+        coder-r1.md            # coder attempt 1; mandatory Report section (authoritative, attempt-scoped)
+        coder-r1-s1.progress.md   # coder attempt 1, session 1; append-only step log (observability)
+        coder-r1-s1.state.yaml    # coder attempt 1, session 1; micro-state + heartbeat (liveness)
+        coder-r1-s2.progress.md   # coder attempt 1, session 2 (infra-retry or resume)
+        coder-r1-s2.state.yaml
         coder-r2.md
-        reviewer-r1.md         # review of attempt 1; Report section
+        coder-r2-s1.progress.md
+        coder-r2-s1.state.yaml
+        reviewer-r1.md         # review of attempt 1; Report section (attempt-scoped)
+        reviewer-r1-s1.progress.md
+        reviewer-r1-s1.state.yaml
         integration.md         # history of integration operations (Integration Agent, staged-merge)
         reset-r5.md            # Strategy Reset report, if any
     gate/
-      qa-r1.md                 # final QA, round 1
+      qa-r1.md                 # final QA, round 1 (attempt-scoped)
+      qa-r1-s1.progress.md
+      qa-r1-s1.state.yaml
       reviewer-r1.md           # final Gate Reviewer, round 1
+      reviewer-r1-s1.progress.md
+      reviewer-r1-s1.state.yaml
 ```
 
 Rules:
 
-- `.execution/` — runtime state; not committed into the cycle's working branch.
+- `.execution/` — runtime state. If the project uses version control, the user is
+  responsible for excluding it; the Loop does not inspect ignore rules.
+- The git worktree holds code only. Reports, progress logs, and state files live in
+  `.execution/`, never in the worktree. Worktree deletion (DONE) and reset (REWORK)
+  do not touch them.
+- Per attempt, the authoritative report `<role>-rN.md` is attempt-scoped (one file,
+  continued across sessions of the same attempt). Per session, two observability files:
+  `<role>-rN-s<seq>.progress.md` (append-only step log) and
+  `<role>-rN-s<seq>.state.yaml` (micro-state + heartbeat). Applies to every role that
+  runs a session: Coder, Reviewer, QA, Gate Reviewer, Integration Agent, Planner.
+- `seq` is a monotonic per-attempt session counter, 1-based. A new session (seq + 1) is
+  opened on: initial launch of the attempt, infra-retry (`RUNNING→RUNNING`), resume
+  after PAUSED, resume of an interrupted attempt. A new session writes its own progress
+  and state files; it does not edit or overwrite another session's files. The active
+  session seq for the current attempt is recorded in `state.yaml` (`tasks[].session`).
+- Subagent sessions run with the worktree as cwd. They write to `.execution/` via the
+  absolute path passed by Orchestrator at launch (the `execution_dir` field). Writing
+  there is the only operation permitted outside the worktree.
+- `<role>-rN-s<seq>.progress.md` and `<role>-rN-s<seq>.state.yaml` are observability,
+  not replay context. Resume of an interrupted attempt replays the full `<role>-rN.md`
+  only (`agent-contracts.md`, section 3).
 - `.agents/` and `skills/` — instructions; runtime state is not stored in them.
 - Numbering `rN` corresponds to the task iteration; numbering is independent per
   executor type.
@@ -73,6 +106,7 @@ plan_version: 1
 working_branch: exec/<plan-id>
 base_branch: <branch at start>
 worktrees_root: <absolute path outside the repository>
+execution_dir: <absolute path to this cycle's .execution/<plan-id> directory>
 last_applied_event_id: 42
 updated: <ISO-8601>
 
@@ -81,12 +115,14 @@ budget:
   max_iterations_per_task: 15
   max_gate_rounds: 3
   gate_rounds_used: 0
+  heartbeat_timeout_min: 7
 
 tasks:
   - id: T1
     title: <short title>
     status: REVIEW          # PENDING|READY|RUNNING|REVIEW|REWORK|INTEGRATION|INTEGRATED|DONE|BLOCKED
     iteration: 2
+    session: 1              # active session seq for the current attempt
     infra_retries: 0
     branch: exec/T1-r2
     worktree: <worktree path under worktrees_root>
@@ -110,6 +146,10 @@ Fill rules:
 - All fields are mandatory. Not-applicable — `null` with a comment.
 - `worktrees_root` — a directory outside the user's repository; changing the project's
   .gitignore is not required.
+- `execution_dir` — absolute path to `<repo-root>/.execution/<plan-id>`. Passed to
+  subagents at launch so they can write reports, progress, and state from inside a
+  worktree whose cwd is elsewhere. Excluding it from version control is the user's
+  responsibility; the Loop does not check.
 - `blockers` — only active blockers. Resolved blockers are removed from the list;
   history remains in log.md.
 - DONE tasks remain in `tasks` until the end of the cycle (needed for dependency
@@ -129,7 +169,7 @@ Examples:
 12 | 2026-11-01T12:30Z | T1 | TRANSITION | REVIEW→REWORK | iter=2 | reason: 1 BLOCKING remark
 13 | 2026-11-01T12:35Z | T2 | BLOCKER_REPORTED | category=EXTERNAL | by=coder
 14 | 2026-11-01T12:40Z | loop | PLAN_UPDATED | v2 | changed: T3, T4 | reason: missed dependency
-15 | 2026-11-01T12:45Z | T1 | INFRA_RETRY | attempt=2 | reason: session died without Report
+15 | 2026-11-01T12:45Z | T1 | INFRA_RETRY | attempt=2 | session=1 | reason: heartbeat stale 9m (>7m)
 16 | 2026-11-01T13:00Z | loop | APPROVAL | by user
 ```
 
@@ -178,26 +218,45 @@ needed to rebuild state.
 
 | File | Owner |
 |---|---|
-| `state.yaml`, `log.md`, `index.md`, `plan-history/`, `task.md` | Orchestrator |
+| `state.yaml`, `log.md`, `index.md`, `loop-log.md`, `plan-history/`, `task.md` | Orchestrator |
 | `plan.md` — content | Planner |
 | `plan.md` — lifecycle (creation, archiving, `plan_version`) | Orchestrator |
-| `coder-rN.md` | Coder of the current attempt |
-| `reviewer-rN.md` | Reviewer |
-| `integration.md` | Integration Agent |
+| `coder-rN.md`, `coder-rN-s*.progress.md`, `coder-rN-s*.state.yaml` | Coder of the current attempt |
+| `reviewer-rN.md`, `reviewer-rN-s*.progress.md`, `reviewer-rN-s*.state.yaml` | Reviewer |
+| `integration.md`, `integration-s*.progress.md`, `integration-s*.state.yaml` | Integration Agent |
 | `reset-rN.md` | Planner |
-| `gate/*.md` | QA / Gate Reviewer of the corresponding round |
+| `gate/*.md`, `gate/*-s*.progress.md`, `gate/*-s*.state.yaml` | QA / Gate Reviewer of the corresponding round |
 
-- Orchestrator does not edit subagents' files.
-- Subagents do not write to `state.yaml` or `log.md`. `plan.md` is written only by
-  Planner; archiving into `plan-history/` and the `plan_version` bump are performed by
-  Orchestrator (section 2).
+- Orchestrator does not edit subagents' files. It reads `*-rN-s*.state.yaml` of the
+  active session for liveness checks (heartbeat staleness); it does not write progress
+  or state files.
+- Subagents do not write to `state.yaml`, `log.md`, or `loop-log.md`. `plan.md` is
+  written only by Planner; archiving into `plan-history/` and the `plan_version` bump
+  are performed by Orchestrator (section 2).
 - An owner violating another's file is a protocol error.
 
 ## 8. index.md
 
 A registry of all cycles: `<plan-id> | status | working branch | created | completed`.
 Orchestrator updates it on creation, cycle status change, and completion.
-Used by commands to find the active cycle.
+Used by commands to find the active cycle (at most one cycle is RUNNING at a time —
+`commands.md`, `/execute-loop` step 1).
+
+## 8a. loop-log.md
+
+Project-level append-only journal of loop-lifecycle events across all cycles. Lives at
+`.execution/loop-log.md`, owned by Orchestrator. One line per event:
+
+```text
+<ISO-8601> | <plan-id> | <EVENT> | <detail>
+```
+
+Events (closed list): `LOOP_STARTED`, `PLAN_READY`, `LOOP_PAUSED`, `LOOP_RESUMED`,
+`LOOP_BLOCKED`, `LOOP_UNBLOCKED`, `LOOP_COMPLETED`, `LOOP_CANCELLED`, `RECOVERY_FAILED`.
+
+Purpose: a single chronological view across sequential loops without mixing per-cycle
+WAL (`log.md`). Not a recovery source — per-cycle `log.md` remains the WAL. Orchestrator
+appends a line on each cycle status change. History is not edited or deleted.
 
 ## 9. Checks on read
 

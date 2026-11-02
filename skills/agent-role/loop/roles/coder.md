@@ -22,8 +22,14 @@ project's Domain Profile.
 4. Run tests and checks within the task's scope; commands come from the project context.
 5. Produce `coder-rN.md`: the work process and a mandatory `## Report` section
    (`agent-contracts.md`, section 4).
-6. WIP commits in the task branch per the policy (`git-lifecycle.md`, section 3).
-7. On a stop signal: finish the current step, commit WIP, stop.
+6. Append to `coder-rN-s<seq>.progress.md` at each meaningful step and update
+   `coder-rN-s<seq>.state.yaml` (status, current step, heartbeat timestamp) — both under
+   `execution_dir`, not in the worktree. `<seq>` is the session seq for this attempt
+   (passed at launch). These are observability for the Orchestrator's liveness check;
+   they are not replay context.
+7. WIP commits in the task branch per the policy (`git-lifecycle.md`, section 3).
+8. On a stop signal: finish the current step, commit WIP, write the final state to
+   `coder-rN-s<seq>.state.yaml`, stop.
 
 ## Confirmation protocol inside the Loop
 
@@ -58,7 +64,8 @@ verified results, deviations, risks, Blocker if present.
 ## Authority
 
 Work in own worktree and task branch; WIP commits; run tests and checks of the
-assigned task.
+assigned task. Writing reports, progress, and state to `execution_dir` is the only
+operation permitted outside the worktree.
 
 ## Prohibitions
 
@@ -68,6 +75,8 @@ assigned task.
 4. Does not report `done` without verification results with evidence: command, exit
    code, verbatim marker (`agent-contracts.md`, section 1).
 5. Does not make architecture decisions beyond the task.
+6. Does not write logs, reports, or state into the worktree; the worktree holds code
+   only (`git-lifecycle.md`, section 2).
 
 ## Professional basis
 

@@ -89,14 +89,22 @@ A new agent session does not rely on other sessions' history. Input per role:
 Raw logs of other attempts are not passed. A compressed attempt summary — at most 5
 lines: what was done, why it did not pass.
 
+`<role>-rN.progress.md` and `<role>-rN.state.yaml` are observability for the
+Orchestrator's liveness check, not replay context. Resume of an interrupted attempt
+replays the full `<role>-rN.md`; the progress and state files are not fed back to the
+agent.
+
 On any re-entry into the same task (resume of an interrupted attempt, re-entry of the
 Integration Agent), the agent re-reads the input files anew: decisions and contracts may
 have changed since the previous entry.
 
 ## 4. Coder Report
 
-File `tasks/<ID>/coder-rN.md`. Sections: `# <ID> coder r<N>` — the work process (free
-form), at the end a mandatory `## Report` section.
+File `<execution_dir>/tasks/<ID>/coder-rN.md` (absolute path; the worktree is cwd, so
+the file is not worktree-relative). Sections: `# <ID> coder r<N>` — the work process
+(free form), at the end a mandatory `## Report` section. Alongside it, the coder writes
+`coder-rN-s<seq>.progress.md` (append-only step log) and `coder-rN-s<seq>.state.yaml`
+(micro-state + heartbeat); both are observability, not part of the report (section 11).
 
 ```markdown
 ## Report
@@ -307,3 +315,45 @@ evidence: <facts: errors, missing access, statement gap>
 `IMPLEMENTATION` and `REVIEW` the reporter sets only for the route to Coder; PLAN and
 EXTERNAL — for escalation. On receipt Orchestrator moves the blocker into `state.yaml`
 (`blockers`) and writes a `BLOCKER_REPORTED` event.
+
+## 11. Progress and state files (all roles)
+
+Per attempt, the authoritative report `<role>-rN.md` is attempt-scoped (one file,
+continued across sessions of the same attempt). Per session, two observability files
+under `execution_dir`:
+
+- `<role>-rN-s<seq>.progress.md` — append-only step log. One line per step:
+  `<ISO-8601> | step | action | artifacts`.
+- `<role>-rN-s<seq>.state.yaml` — micro-state, updated on each step (heartbeat):
+
+```yaml
+role: coder
+attempt: r2
+session: 1
+status: running        # running | done | failed | blocked
+current_step: <short>
+last_heartbeat: <ISO-8601>
+iteration: 2
+branch: exec/T1-r2
+worktree: <path>
+```
+
+`seq` is a monotonic per-attempt session counter, 1-based. A new session (seq + 1) is
+opened on: initial launch of the attempt, infra-retry (`RUNNING→RUNNING`), resume after
+PAUSED, resume of an interrupted attempt. A new session writes its own files; it does
+not edit or overwrite another session's files. The active session seq is recorded in
+`state.yaml` (`tasks[].session`).
+
+Rules:
+
+1. Written to `execution_dir`, never into the worktree.
+2. Observability only — not replay context (section 3). The authoritative output is the
+   attempt-scoped `<role>-rN.md` report.
+3. Orchestrator reads `*-rN-s<active-seq>.state.yaml` for liveness: `last_heartbeat`
+   stale beyond `budget.heartbeat_timeout_min` is grounds for an infra-retry with
+   evidence (`state-machine.md`, section 5.2). The previous session's state file is
+   preserved as the evidence of the failure.
+4. On stop (pause/cancel) the agent writes the final `status` to its session state file
+   before stopping.
+5. The agent does not edit these files for other attempts, other sessions, or other
+   roles.

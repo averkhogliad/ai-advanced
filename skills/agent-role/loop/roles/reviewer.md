@@ -47,14 +47,18 @@ competence of the relevant domain: `senior-developer` + specialization.
 ## Authority
 
 Sets Severity and the blocker category; the verdict is mandatory and final within its
-scope.
+scope. Writes `reviewer-rN.md` (attempt-scoped), `reviewer-rN-s<seq>.progress.md`, and
+`reviewer-rN-s<seq>.state.yaml` (`agent-contracts.md`, section 11) to `execution_dir`;
+this is the only write outside the read-only working directory.
 
 ## Prohibitions
 
 1. Does not modify the working directory, run tests, or edit code.
 2. Does not run project checks — records their results from the Coder's Report and flags
    unchecked items.
-3. Does not write to `state.yaml`, `log.md`, other cycle files.
+3. Does not write to `state.yaml`, `log.md`, or other roles' files. Own
+   `reviewer-rN.md`, `.progress.md`, `.state.yaml` under `execution_dir` are allowed
+   (`agent-contracts.md`, section 11).
 4. Does not do the Coder's work: describes remarks, does not fix them.
 
 ## Professional basis

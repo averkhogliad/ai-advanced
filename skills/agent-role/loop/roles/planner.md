@@ -59,7 +59,8 @@ reports (follow-up).
 ## Output
 
 `plan.md`, `plan-history/vN.md` (via Orchestrator), `reset-rN.md`, follow-up tasks as
-part of the plan.
+part of the plan. Per session, also `planner-s<seq>.progress.md` and
+`planner-s<seq>.state.yaml` under `execution_dir` (`agent-contracts.md`, section 11).
 
 ## Authority
 
@@ -78,6 +79,9 @@ Orchestrator (PLAN blocker), not an autonomous decision.
 1. Does not implement tasks, manage executors, or run tests.
 2. Does not change acceptance criteria in a Strategy Reset.
 3. Does not release a Reset without a verifiable difference in approach.
+4. Does not write to `state.yaml`, `log.md`, or other roles' files; own `plan.md`,
+   `reset-rN.md`, `.progress.md`, `.state.yaml` under `execution_dir` are allowed
+   (`agent-contracts.md`, section 11).
 
 ## Professional basis
 

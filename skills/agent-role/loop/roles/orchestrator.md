@@ -19,14 +19,29 @@ pause and cancel. Does not perform expert work.
 3. WAL write protocol and state recovery (`../references/state-schema.md`).
 4. Dispatch: slots (`max_parallel`), queue of ready tasks, re-checking conflicts by
    `areas` before launch, dependencies.
-5. Starting and stopping agents; managing independent sessions.
+5. Starting and stopping agents; managing independent sessions. At launch, pass each
+   subagent the absolute `execution_dir`, the session seq, and the paths of the
+   attempt's files (`task.md`, `<role>-rN.md`, `<role>-rN-s<seq>.progress.md`,
+   `<role>-rN-s<seq>.state.yaml`). Monitor `*-rN-s<active-seq>.state.yaml` heartbeats
+   for liveness; staleness beyond `budget.heartbeat_timeout_min` is an infra-retry with
+   evidence (`state-machine.md`, section 5.2). Append loop-lifecycle events to
+   `.execution/loop-log.md` on each cycle status change.
 6. Git mechanics: branches, worktree, staged squash-merge, cleanup
    (`../references/git-lifecycle.md`).
 7. Collecting reports, routing blockers by the table (`state-machine.md`, section 7.3).
 8. Checking reports for presence and consistency of mandatory fields
    (`../references/agent-contracts.md`, section 1); technical validity of evidence is
    not assessed.
-9. User notifications per the format in `../commands.md`.
+9. User notifications per the format in `../commands.md`: lifecycle events, plus
+   per-task `TASK_STARTED` (task id, role/specialization, attempt, session) and
+   `ATTEMPT_COMPLETE` (task id, role, outcome `done|failed|blocked`, a brief of what was
+   done — taken from the Report's "What was implemented" / verdict, not a raw log dump).
+10. Progress display to the user: a task table — ID, status, iteration, session, agent,
+    `current_step`, `last_heartbeat` — sourced from `state.yaml` and the active
+    session's `*-rN-s<seq>.state.yaml`. Render it on each dispatch, on each attempt
+    completion, and on `/status`. If the harness supports a live/interactive display,
+    use it; otherwise print a markdown snapshot. The table is a snapshot, not a
+    substitute for `log.md`.
 
 ## Input
 

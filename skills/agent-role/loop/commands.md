@@ -28,7 +28,7 @@ step 2 is not performed.
 | # | Step | Actor | Outcome |
 |---|---|---|---|
 | 1 | Registry: does an active cycle exist? | Orchestrator | Yes → reject: plan_id + link to `/status`. No → step 2 |
-| 2 | Organizational Readiness Check: repository accessible; git correct; working dir and branch determined; no uncommitted changes; `worktrees_root` available for worktree creation | Orchestrator | Failure → report with the list of unresolved items; cycle is not created |
+| 2 | Organizational Readiness Check: repository accessible; git correct; working dir and branch determined; no uncommitted changes; `worktrees_root` available for worktree creation; `.execution/` writable | Orchestrator | Failure → report with the list of unresolved items; cycle is not created |
 | 3 | Substantive Readiness Check: goal, requirements, result, acceptance criteria, constraints, risks — complete and consistent | Planner | Material gaps → a list of clarifications to the user; cycle is not created |
 | 4 | Create `.execution/<plan-id>/` (state.yaml status READY, log.md, index.md entry), event READINESS_PASSED | Orchestrator | — |
 | 5 | Approval request: show the final task statement (goal, result, criteria, risks and mitigations), wait for explicit consent | Orchestrator | Refusal → delete the cycle structure, APPROVAL_DENIED notification. Cycle is not created |
@@ -42,7 +42,8 @@ step 2 is not performed.
 Read, always available, no mutations. Output:
 
 - cycle status, `plan_version`, `gate_rounds_used`;
-- task table: ID, status, iteration, branch;
+- task table: ID, status, iteration, session, agent, `current_step`, `last_heartbeat`
+  (from `state.yaml` and the active session's `*-rN-s<seq>.state.yaml`);
 - active agents; blockers from state.yaml;
 - last 10 events of log.md;
 - git: working branch, active worktrees and task branches.
@@ -109,6 +110,8 @@ Mandatory notification events:
 | APPROVAL_REQUEST | final task statement shown | yes: consent or refusal |
 | APPROVAL_DENIED | Approval refused, structure deleted | no |
 | PLAN_READY | plan shown: subtasks, dependencies, parallelization | no, informational |
+| TASK_STARTED | a subagent starts a task: task id, role/specialization, attempt, session | no, informational |
+| ATTEMPT_COMPLETE | an attempt finishes: task id, role, outcome (`done|failed|blocked`), brief of what was done | no, informational |
 | TASK_BLOCKED | task BLOCKED: category, what to decide | yes on PLAN/EXTERNAL |
 | LOOP_BLOCKED | no executable tasks, list of blockers | yes |
 | GATE_RESULT | QA and Gate Reviewer verdicts, round | yes on remarks |
@@ -116,6 +119,11 @@ Mandatory notification events:
 | PAUSED / RESUMED | state, active tasks | no |
 | CANCELLED | preserved/deleted, branches | no |
 | RECOVERY_FAILED | check discrepancies, decision | yes |
+
+`TASK_STARTED` and `ATTEMPT_COMPLETE` are per-task, informational. They accompany the
+progress table (`orchestrator.md`, responsibility 10) on each dispatch and each attempt
+completion. `ATTEMPT_COMPLETE` carries the outcome and a one-line brief from the
+Report; it is not a substitute for the review verdict or the Gate.
 
 A material change to requirements, architecture, or scope is always accompanied by
 TASK_BLOCKED or LOOP_BLOCKED with category PLAN and Action required. Clarifications

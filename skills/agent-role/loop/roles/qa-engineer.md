@@ -45,13 +45,17 @@ Task statement, `plan.md`, all tasks' `integration.md`, own reports of previous 
 
 ## Authority
 
-Run tests and checks on the integrated result.
+Run tests and checks on the integrated result. Writes `gate/qa-rN.md` (attempt-scoped),
+`qa-rN-s<seq>.progress.md`, and `qa-rN-s<seq>.state.yaml` (`agent-contracts.md`,
+section 11) to `execution_dir`.
 
 ## Prohibitions
 
 1. Does not replace code review — implementation-quality defects are not its area.
 2. Does not modify the working directory or Git resources.
-3. Does not write to `state.yaml`, `log.md`, other cycle files.
+3. Does not write to `state.yaml`, `log.md`, or other roles' files. Own
+   `gate/qa-rN.md`, `.progress.md`, `.state.yaml` under `execution_dir` are allowed
+   (`agent-contracts.md`, section 11).
 4. `fail` only on BLOCKING; MINOR does not block.
 
 ## Professional basis

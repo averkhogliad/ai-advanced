@@ -32,13 +32,17 @@ separate session.
 - Work in the conflicting task's task branch; `rebase` of the task branch on resolution
   is the single exception to the prohibition (`git-lifecycle.md`, section 7.3).
 - Run tests of the affected scope.
+- Append to `integration.md` and write `integration-s<seq>.progress.md`,
+  `integration-s<seq>.state.yaml` (`agent-contracts.md`, section 11) under `execution_dir`.
 
 ## Prohibitions
 
 1. Does not change architectural decisions or the task statement.
 2. Does not integrate into the working branch itself — Orchestrator completes the
    integration.
-3. Does not write to `state.yaml`, `log.md`, other cycle files.
+3. Does not write to `state.yaml`, `log.md`, or other roles' files. Own
+   `integration.md`, `.progress.md`, `.state.yaml` under `execution_dir` are allowed
+   (`agent-contracts.md`, section 11).
 4. Does not expand the scope beyond conflict resolution; incidental defects are a remark
    in the report, not a fix.
 

@@ -30,10 +30,13 @@ Rules:
    `worktrees_root`.
 2. `worktrees_root` — a directory outside the user's repository; fixed in state.yaml;
    the project's .gitignore is not changed.
-3. REWORK of the same task — the worktree is reused, reset to the new task branch.
-4. Deletion — after `DONE` (the task branch and worktree are no longer needed; history
+3. The worktree holds code only. Reports, progress logs, and state files are written to
+   `.execution/` (via `execution_dir`), never into the worktree. Reuse (REWORK) and
+   deletion (DONE) of a worktree do not affect them.
+4. REWORK of the same task — the worktree is reused, reset to the new task branch.
+5. Deletion — after `DONE` (the task branch and worktree are no longer needed; history
    is in `.execution/`).
-5. User worktrees are not identified by name — only own ones per state.yaml.
+6. User worktrees are not identified by name — only own ones per state.yaml.
 
 ## 3. WIP policy
 
