@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `execution-loop-agent-contracts`
-- version: 2
+- version: 3
 - owner: Orchestrator
 - scope: input and output data formats of Execution Loop participants
 - related: `state-schema.md`, `state-machine.md`, `git-lifecycle.md`, `../commands.md`
@@ -357,3 +357,10 @@ Rules:
    before stopping.
 5. The agent does not edit these files for other attempts, other sessions, or other
    roles.
+6. Every timestamp in progress/state files is taken from the actual system clock
+   (`date -u` or equivalent) at the moment of the write. Estimating or generating a
+   time is prohibited — same rule as the cycle WAL (`state-schema.md`, section 4).
+7. A session that ended without the stop signal (Aborted, hang, harness failure) leaves
+   its files as-is: the stale `last_heartbeat` is the incident evidence for
+   `SESSION_INTERRUPTED`; rewriting or "completing" the files of a dead session is
+   prohibited.

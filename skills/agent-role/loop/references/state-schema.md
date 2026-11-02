@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `execution-loop-state-schema`
-- version: 1
+- version: 2
 - owner: Orchestrator
 - scope: storage layout, state.yaml schema, log.md format, write and recovery protocol
 - related: `state-machine.md`, `git-lifecycle.md`
@@ -144,6 +144,7 @@ blockers:
 Fill rules:
 
 - All fields are mandatory. Not-applicable — `null` with a comment.
+- `updated` — from the system clock at write time (timestamp rule, section 4).
 - `worktrees_root` — a directory outside the user's repository; changing the project's
   .gitignore is not required.
 - `execution_dir` — absolute path to `<repo-root>/.execution/<plan-id>`. Passed to
@@ -170,16 +171,30 @@ Examples:
 13 | 2026-11-01T12:35Z | T2 | BLOCKER_REPORTED | category=EXTERNAL | by=coder
 14 | 2026-11-01T12:40Z | loop | PLAN_UPDATED | v2 | changed: T3, T4 | reason: missed dependency
 15 | 2026-11-01T12:45Z | T1 | INFRA_RETRY | attempt=2 | session=1 | reason: heartbeat stale 9m (>7m)
-16 | 2026-11-01T13:00Z | loop | APPROVAL | by user
+16 | 2026-11-01T12:46Z | T1 | SESSION_INTERRUPTED | session=1 | ended: aborted by user | elapsed=9h31m | heartbeat stale 9h27m | worktree: clean
+17 | 2026-11-01T13:00Z | loop | APPROVAL | by user
 ```
 
 Mandatory events: READINESS_PASSED, APPROVAL, APPROVAL_DENIED, PAUSE_REQUEST,
-CANCEL_REQUEST, FORCED_STOP, PLAN_UPDATED, TASK_UPDATED, TRANSITION, INFRA_RETRY,
-BLOCKER_REPORTED, UNBLOCK, GATE_ROUND, GATE_RESULT, PAUSED, RESUMED, CANCELLED, GIT_OP,
-RECOVERY, ROLLBACK, RECOVERY_FAILED.
+CANCEL_REQUEST, FORCED_STOP, SESSION_INTERRUPTED, PLAN_UPDATED, TASK_UPDATED,
+TRANSITION, INFRA_RETRY, BLOCKER_REPORTED, UNBLOCK, GATE_ROUND, GATE_RESULT, PAUSED,
+RESUMED, CANCELLED, GIT_OP, RECOVERY, ROLLBACK, RECOVERY_FAILED.
+
+`SESSION_INTERRUPTED` — an active agent session ended without a Report and without the
+stop protocol (Aborted, external cancel, harness failure). Detail: session seq, how it
+ended, elapsed time (system clock vs the session start event), `last_heartbeat` age of
+the session's state file, disposition of the session's uncommitted changes. This event
+distinguishes a user/harness cancel from an agent failure and is the evidence base for
+the subsequent INFRA_RETRY.
 
 `event_id` — a monotonic integer counter within the cycle: `last_applied_event_id + 1`.
 History in log.md is not edited or deleted.
+
+Timestamp rule: every `<ISO-8601>` timestamp in log.md is taken from the actual system
+clock at the moment of writing the entry (output of `date -u` or an equivalent command
+run by the writer in the same step). Estimating, reconstructing, or copying a time from
+memory is prohibited: a fabricated timestamp is a protocol defect and invalidates the
+entry as WAL evidence.
 
 ## 5. Write protocol (WAL)
 

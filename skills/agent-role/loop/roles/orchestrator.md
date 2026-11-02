@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `loop-orchestrator`
-- version: 1
+- version: 2
 - related: `../references/state-machine.md`, `../references/state-schema.md`, `../references/git-lifecycle.md`, `../commands.md`
 - status: approved
 
@@ -22,9 +22,13 @@ pause and cancel. Does not perform expert work.
 5. Starting and stopping agents; managing independent sessions. At launch, pass each
    subagent the absolute `execution_dir`, the session seq, and the paths of the
    attempt's files (`task.md`, `<role>-rN.md`, `<role>-rN-s<seq>.progress.md`,
-   `<role>-rN-s<seq>.state.yaml`). Monitor `*-rN-s<active-seq>.state.yaml` heartbeats
-   for liveness; staleness beyond `budget.heartbeat_timeout_min` is an infra-retry with
-   evidence (`state-machine.md`, section 5.2). Append loop-lifecycle events to
+   `<role>-rN-s<seq>.state.yaml`). Heartbeat checks against
+   `*-rN-s<active-seq>.state.yaml` run between task calls; while a harness task call
+   is in flight, Orchestrator is suspended and cannot poll — a session that returns
+   without a Report (Aborted, cancel, harness failure) is handled by the interrupted
+   session protocol (`state-machine.md`, section 5.2): record `SESSION_INTERRUPTED`
+   from facts (system clock, stale `last_heartbeat`, worktree state), then an
+   infra-retry with a fresh session. Append loop-lifecycle events to
    `.execution/loop-log.md` on each cycle status change.
 6. Git mechanics: branches, worktree, staged squash-merge, cleanup
    (`../references/git-lifecycle.md`).

@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `execution-loop-state-machine`
-- version: 1
+- version: 2
 - owner: Orchestrator
 - scope: states and transitions of the Execution Loop cycle and tasks; rules for counters and blockers
 - related: `state-schema.md`, `git-lifecycle.md`, `agent-contracts.md`
@@ -108,6 +108,17 @@ completed work goes through a follow-up task (Planner).
   timeout.
 - Classification: a Report with status `done/failed/blocked` — the attempt's result; no
   Report on a failure — infra-retry.
+- Interrupted session (Aborted, external cancel, harness failure without a Report and
+  without the stop protocol): also infra-retry, but with a mandatory incident record
+  first — `SESSION_INTERRUPTED` (`state-schema.md`, section 4), built from facts only:
+  elapsed time = system clock minus the session start event in log.md; liveness =
+  `last_heartbeat` age from the session's state file (preserved unmodified as evidence);
+  worktree check for the dead session's uncommitted changes (WIP commit into the task
+  branch or reset; the disposition goes into the event detail). A user cancel of a hung
+  session is an interruption, not an agent failure — never recorded as the agent's
+  error.
+- The retry after an interruption is a fresh session (seq + 1) of the same attempt;
+  resuming a dead session is prohibited.
 - Cap: 2 per attempt. Exhaustion → task BLOCKED, category EXTERNAL. No iteration is
   spent.
 - Resume after the infrastructure cause is removed does not create a new iteration.
