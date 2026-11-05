@@ -6,8 +6,13 @@
 - version: 1
 - owner: Orchestrator
 - scope: branching, worktree, WIP commits, integration, pause/cancel, Git-operation safety
-- related: `state-machine.md`, `state-schema.md`, `agent-contracts.md`
+- required: none
+- references: `state-machine.md`, `state-schema.md`, `agent-contracts.md`
+- related: none
 - status: approved
+
+Loading: this document is a canonical source. Cross-references are informational;
+mandatory loading follows `../SKILL.md`, section 4.
 
 ## 1. Branching
 
@@ -109,3 +114,43 @@ review.
 6. `push` is not performed at any stage; work is strictly local.
 7. Other parallel changes do not enter a task's commit: work is done in an isolated
    worktree from the branch point.
+
+## 8. Post-cycle finalization (merge into base)
+
+Finalization happens after the cycle reaches `COMPLETED`. It integrates the cycle's
+verified working branch into `base_branch`. It is not part of a task attempt and does
+not change any task status. Loop work remains local (`push` is still prohibited).
+
+1. Precondition: all Completion Criteria hold; the working tree of the repository's
+   current branch has no uncommitted changes unrelated to the Loop. User changes are
+   a blocker; they are not stashed or committed by the Loop.
+2. Base and working branches come from `state.yaml` (`base_branch`,
+   `working_branch`).
+3. Procedure:
+   a. `git checkout <base_branch>` in the repository (not in a task worktree).
+   b. `git merge --squash <working_branch>`: staged, no commit.
+   c. Conflict: stop; attempt no autonomous conflict resolution. Record `GIT_OP`
+      with the conflict and leave the staged state untouched for the user (or route
+      via Integration Agent only by an explicit follow-up; this is not a task
+      attempt). The working branch and `.execution/` are preserved.
+   d. Run the project's full verification suite on the staged state.
+   e. Red tests: `git restore --staged .` + `git checkout -- .`; the working branch
+      is not affected; the cycle remains `COMPLETED`, but finalization is recorded
+      as failed (`GIT_OP`) and the local base branch is returned to its pre-finalization
+      commit. Escalate as a PLAN/EXTERNAL block outside the cycle; do not silently
+      leave partial work.
+   f. Green tests: `git commit` with message
+      `[<plan-id>] Final integration of execution cycle` and a body containing the
+      plan version, the list of task commits from the working branch, the gate round
+      used, and a link to `.execution/<plan-id>/`. No `push`.
+   g. `git checkout <working_branch>` (or stay on base — recorded in the event) is
+      chosen and recorded before finalization; the chosen target branch must be stated
+      in `GIT_OP`. By default: return to `working_branch` after the commit so the
+      cycle's preserved branch remains checked out.
+4. Cleanup after finalization: task branches and worktrees were already deleted at
+   task `DONE`; the working branch and `.execution/` are preserved; `index.md` gets
+   the final base-branch commit hash and the completion date.
+5. The working branch is never force-deleted or rewritten; if the user later merges
+   through an external tool, the Loop's commit in `base_branch` remains the single
+   squash point (`git-lifecycle.md`, section 1).
+6. Every finalization operation ends with a `GIT_OP` event: what, on what, result.

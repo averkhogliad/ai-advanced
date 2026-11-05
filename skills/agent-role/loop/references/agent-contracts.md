@@ -6,8 +6,13 @@
 - version: 3
 - owner: Orchestrator
 - scope: input and output data formats of Execution Loop participants
-- related: `state-schema.md`, `state-machine.md`, `git-lifecycle.md`, `../commands.md`
+- required: none
+- references: `state-schema.md`, `state-machine.md`, `git-lifecycle.md`, `../commands.md`
+- related: none
 - status: approved
+
+Loading: this document is a canonical source. Cross-references are informational;
+mandatory loading follows `../SKILL.md`, section 4.
 
 ## 1. General rules for all reports
 
@@ -338,11 +343,8 @@ branch: exec/T1-r2
 worktree: <path>
 ```
 
-`seq` is a monotonic per-attempt session counter, 1-based. A new session (seq + 1) is
-opened on: initial launch of the attempt, infra-retry (`RUNNING→RUNNING`), resume after
-PAUSED, resume of an interrupted attempt. A new session writes its own files; it does
-not edit or overwrite another session's files. The active session seq is recorded in
-`state.yaml` (`tasks[].session`).
+`seq` and the session lifecycle follow `state-schema.md`, section 1. The active session
+seq is recorded in `state.yaml` (`tasks[].session`).
 
 Rules:
 

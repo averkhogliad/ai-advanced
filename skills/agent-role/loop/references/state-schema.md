@@ -6,8 +6,13 @@
 - version: 2
 - owner: Orchestrator
 - scope: storage layout, state.yaml schema, log.md format, write and recovery protocol
-- related: `state-machine.md`, `git-lifecycle.md`
+- required: none
+- references: `state-machine.md`, `git-lifecycle.md`, `agent-contracts.md`, `../commands.md`
+- related: none
 - status: approved
+
+Loading: this document is a canonical source. Cross-references are informational;
+mandatory loading follows `../SKILL.md`, section 4.
 
 ## 1. Storage layout
 

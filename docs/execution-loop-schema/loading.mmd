@@ -1,0 +1,44 @@
+flowchart TD
+  classDef required fill:#E8F5E9,stroke:#2E7D32,stroke-width:2px,color:#1B5E20
+  classDef reference fill:#E3F2FD,stroke:#1565C0,stroke-width:2px,color:#0D47A1
+  classDef role fill:#FFF3E0,stroke:#EF6C00,stroke-width:2px,color:#E65100
+  classDef external fill:#F3E5F5,stroke:#6A1B9A,stroke-width:2px,color:#4A148C
+
+  CMD["commands.md"]:::required
+  WF["workflows/execution-loop.md"]:::required
+  ORCH["loop/roles/orchestrator.md"]:::role
+  PLN["loop/roles/planner.md"]:::role
+  COD["loop/roles/coder.md"]:::role
+  REV["loop/roles/reviewer.md"]:::role
+  LQA["loop/roles/qa-engineer.md"]:::role
+  INT["loop/roles/integration-agent.md"]:::role
+
+  AC["loop/references/agent-contracts.md"]:::reference
+  SS["loop/references/state-schema.md"]:::reference
+  SM["loop/references/state-machine.md"]:::reference
+  GL["loop/references/git-lifecycle.md"]:::reference
+
+  SD["roles/senior-developer.md"]:::external
+  PQA["roles/qa-engineer.md"]:::external
+
+  CMD --> SS
+  ORCH --> CMD
+  ORCH --> SS
+  WF --> CMD
+  WF --> SS
+  WF --> SM
+  WF --> AC
+  WF --> GL
+  PLN --> SS
+  PLN --> SM
+  PLN --> AC
+  COD --> AC
+  COD --> GL
+  COD --> SD
+  REV --> AC
+  REV --> SD
+  LQA --> AC
+  LQA --> PQA
+  INT --> AC
+  INT --> GL
+  INT --> SD

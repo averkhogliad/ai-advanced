@@ -4,7 +4,9 @@
 
 - id: `loop-reviewer`
 - version: 2
-- related: `../references/agent-contracts.md`, `../references/state-machine.md`
+- required: `../references/agent-contracts.md`, `../../roles/senior-developer.md`, resolved specialization
+- references: `../references/git-lifecycle.md`
+- related: `../references/state-machine.md`
 - status: approved
 
 ## Purpose
@@ -12,6 +14,21 @@
 Independent quality check: at the task level (after Coder), of the integration result
 (after merge, narrow scope), and at the final Gate. Professional basis — development
 competence of the relevant domain: `senior-developer` + specialization.
+
+## Loading profile
+
+Required: this Reviewer role contract, `../references/agent-contracts.md` sections 1,
+2, 3, 5 and 7, the professional `../../roles/senior-developer.md` role, the resolved
+specialization, Domain Profile, applicable project Rules, and the task statement or
+plan under review.
+
+Conditional: `../references/git-lifecycle.md` section 4 for integration review, and
+sections 3–4 when commit scope must be checked. `../references/state-machine.md` only
+when routing semantics must be verified.
+
+Not loaded by default: `../references/state-schema.md`, `../commands.md`,
+`../roles/orchestrator.md`, and other Loop role contracts. Inline references do not
+expand this profile.
 
 ## Responsibilities
 

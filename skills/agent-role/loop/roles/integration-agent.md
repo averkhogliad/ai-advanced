@@ -4,7 +4,9 @@
 
 - id: `loop-integration-agent`
 - version: 1
-- related: `../references/agent-contracts.md`, `../references/git-lifecycle.md`, `../../roles/senior-developer.md`
+- required: `../references/agent-contracts.md`, `../references/git-lifecycle.md`, `../../roles/senior-developer.md`, resolved specialization
+- references: none
+- related: `../references/state-machine.md`
 - status: approved
 
 ## Purpose
@@ -12,6 +14,20 @@
 A temporary process assignment for resolving an integration Git conflict. Not a
 permanent role. Performed by `senior-developer` with a fitting specialization in a
 separate session.
+
+## Loading profile
+
+Required: this Integration Agent contract, `../references/agent-contracts.md` sections
+1, 3, 8 and 11, `../references/git-lifecycle.md` sections 1, 4 and 7, the professional
+`../../roles/senior-developer.md` role, the resolved specialization, Domain Profile, and
+the conflicting task's `task.md` and report sections.
+
+Conditional: `../references/state-machine.md` when the blocked route is checked;
+applicable project Rules and Specs for the conflicting areas.
+
+Not loaded by default: `../references/state-schema.md`, `../commands.md`,
+`../roles/orchestrator.md`, and other Loop role contracts. Inline references do not
+expand this profile.
 
 ## Responsibilities
 

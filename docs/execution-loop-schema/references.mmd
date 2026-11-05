@@ -1,0 +1,56 @@
+flowchart LR
+  classDef ref fill:#E3F2FD,stroke:#1565C0,stroke-width:2px,color:#0D47A1
+  classDef role fill:#FFF3E0,stroke:#EF6C00,stroke-width:2px,color:#E65100
+  classDef cmd fill:#E8F5E9,stroke:#2E7D32,stroke-width:2px,color:#1B5E20
+
+  subgraph REFS["reference-документы: взаимные информационные ссылки"]
+    AC["agent-contracts.md"]:::ref
+    SS["state-schema.md"]:::ref
+    SM["state-machine.md"]:::ref
+    GL["git-lifecycle.md"]:::ref
+    AC --- SS
+    AC --- SM
+    AC --- GL
+    SS --- SM
+    SS --- GL
+    SM --- GL
+  end
+
+  CMD["commands.md"]:::cmd
+  WF["workflows/execution-loop.md"]:::cmd
+  ORCH["loop/roles/orchestrator.md"]:::role
+  PLN["loop/roles/planner.md"]:::role
+  COD["loop/roles/coder.md"]:::role
+  REV["loop/roles/reviewer.md"]:::role
+  LQA["loop/roles/qa-engineer.md"]:::role
+  INT["loop/roles/integration-agent.md"]:::role
+
+  CMD -.-> SM
+  CMD -.-> GL
+  CMD -.-> ORCH
+  CMD -.-> WF
+  SS -.-> CMD
+  AC -.-> CMD
+
+  ORCH -.-> SM
+  ORCH -.-> GL
+  ORCH -.-> AC
+  ORCH -.-> WF
+  ORCH -.-> PLN
+
+  WF -.-> ORCH
+
+  PLN -.-> GL
+  PLN -.-> CMD
+  PLN -.-> ORCH
+
+  COD -.-> SM
+  COD -.-> SS
+  COD -.-> CMD
+  COD -.-> ORCH
+
+  REV -.-> GL
+  REV -.-> SM
+
+  LQA -.-> SM
+  INT -.-> SM

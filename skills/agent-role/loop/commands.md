@@ -3,21 +3,31 @@
 ## Metadata
 
 - id: `execution-loop-commands`
-- version: 1
+- version: 2
 - owner: Orchestrator
 - scope: behavior of cycle control commands and notification formats
-- related: `../references/state-machine.md`, `../references/state-schema.md`, `../references/git-lifecycle.md`, `../roles/orchestrator.md`
+- required: `references/state-schema.md`
+- references: `references/state-machine.md`, `references/git-lifecycle.md`, `roles/orchestrator.md`, `../workflows/execution-loop.md`
+- related: none
 - status: approved
 
 ## General rules
 
 1. One mutation command at a time. `/status` — read, no restrictions.
-2. Step 0 of every mutation command: read `index.md`, `state.yaml`, the tail of
+2. Loading: `references/state-schema.md` is required for every command. State-machine
+   and Git-lifecycle are required only by the mutation commands that use them, per
+   `SKILL.md`, section 4.1. The `references:` entry for `roles/orchestrator.md` is
+   informational; the Loop loading policy loads Orchestrator as the command executor.
+   Inline references to state, Git, or report rules do not expand the mandatory
+   context.
+3. Step 0 of every mutation command: read `index.md`, `state.yaml`, the tail of
    `log.md`; consistency check and closing of incomplete mutations by the recovery
    protocol (`state-schema.md`, sections 6 and 9).
-3. Mutation commands run in the active Orchestrator session; when no active session
+4. Mutation commands run in the active Orchestrator session; when no active session
    exists (PAUSED, BLOCKED, cycle inactive) the command opens a new one.
-4. Every transition is recorded by the WAL protocol (`state-schema.md`, section 5).
+5. Every transition is recorded by the WAL protocol (`state-schema.md`, section 5).
+6. Invocation contract — `SKILL.md`, section 2.1. This file defines command behavior,
+   not the invocation path.
 
 ## /execute-loop `<task-statement>`
 
@@ -35,7 +45,7 @@ step 2 is not performed.
 | 6 | Approval received → event APPROVAL, status PLANNING | Orchestrator | — |
 | 7 | Execution Plan into `plan.md` | Planner | Problem requiring the user → step 8; plan ready → step 9 |
 | 8 | Status BLOCKED, notification with the reason | Orchestrator | User decision → `/resume-loop` |
-| 9 | Create the working branch `exec/<plan-id>`; status RUNNING; PLAN_READY notification (plan, subtasks, dependencies, parallelization, number of coders) | Orchestrator | Then — Workflow `workflows/execution-loop.md` |
+| 9 | Create the working branch `exec/<plan-id>`; status RUNNING; PLAN_READY notification (plan, subtasks, dependencies, parallelization, number of coders) | Orchestrator | Then — Workflow `../workflows/execution-loop.md` |
 
 ## /status
 
@@ -115,7 +125,7 @@ Mandatory notification events:
 | TASK_BLOCKED | task BLOCKED: category, what to decide | yes on PLAN/EXTERNAL |
 | LOOP_BLOCKED | no executable tasks, list of blockers | yes |
 | GATE_RESULT | QA and Gate Reviewer verdicts, round | yes on remarks |
-| COMPLETED | cycle finished: branch, task commits | no |
+| COMPLETED | cycle finished: branch, task commits, gate round, base-branch finalization result | no |
 | PAUSED / RESUMED | state, active tasks | no |
 | CANCELLED | preserved/deleted, branches | no |
 | RECOVERY_FAILED | check discrepancies, decision | yes |

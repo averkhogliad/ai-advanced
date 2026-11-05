@@ -4,13 +4,32 @@
 
 - id: `loop-orchestrator`
 - version: 2
-- related: `../references/state-machine.md`, `../references/state-schema.md`, `../references/git-lifecycle.md`, `../commands.md`
+- required: `../commands.md`, `../references/state-schema.md`
+- references: `../references/state-machine.md`, `../references/git-lifecycle.md`, `../references/agent-contracts.md`, `../../workflows/execution-loop.md`, `../../specializations/index.md`
+- related: `../roles/planner.md`
 - status: approved
 
 ## Purpose
 
 Managing the Execution Loop lifecycle: state, task queue, parallelism, sessions, Git mechanics,
 pause and cancel. Does not perform expert work.
+
+## Loading profile
+
+Required for every Orchestrator operation: `../commands.md`,
+`../references/state-schema.md`. Mutation operations additionally require
+`../references/state-machine.md` and `../references/git-lifecycle.md` per
+`../SKILL.md`, section 4.1.
+
+Conditional: `../references/agent-contracts.md` when reports are handled;
+`../../workflows/execution-loop.md` from `PLANNING → RUNNING`; and
+`../../specializations/index.md` for the specialization-file existence check only — never
+the specialization file itself.
+
+Not loaded by default: Loop role contracts other than this one, professional role
+content, specialization content, and application source. Load only the references
+required by the current command or workflow step (`../SKILL.md`, section 4.1). An
+inline reference does not expand this profile.
 
 ## Responsibilities
 

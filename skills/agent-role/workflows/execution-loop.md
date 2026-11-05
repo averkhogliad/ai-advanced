@@ -9,12 +9,15 @@
 - scope: cycle execution from the RUNNING status to a terminal state
 - owner: Orchestrator
 - participants: Orchestrator, Planner, Coder, Reviewer, Integration Agent, QA Engineer, Gate Reviewer
-- related: `../loop/commands.md` (control commands and start), `../loop/references/state-machine.md`, `../loop/references/state-schema.md`, `../loop/references/agent-contracts.md`, `../loop/references/git-lifecycle.md`
+- required: `../loop/commands.md`, `../loop/references/state-schema.md`, `../loop/references/state-machine.md`, `../loop/references/agent-contracts.md`, `../loop/references/git-lifecycle.md`
+- references: `../loop/roles/orchestrator.md`
+- related: none
+- loading: Orchestrator loads this Workflow at `PLANNING → RUNNING`; the role contract is informational here. Follow `../loop/SKILL.md`, section 4.
 
 ## Preconditions
 
 Entry into the Workflow — a cycle in the RUNNING status, created by the `/execute-loop`
-command (`loop/commands.md`). Before the first dispatch step Orchestrator checks:
+command (`../loop/commands.md`). Before the first dispatch step Orchestrator checks:
 
 | # | Condition | Check | On failure |
 |---|---|---|---|
@@ -43,7 +46,7 @@ A missing mandatory input → halt and escalate; filling gaps autonomously is pr
 | `state.yaml` | consistent with `log.md` | WAL check |
 | `log.md` | append-only, continuous event_id | `state-schema.md`, section 4 |
 | Reports | per `agent-contracts.md` | all mandatory fields |
-| User notifications | per `loop/commands.md` | every change requiring a decision is accompanied by Action required |
+| User notifications | per `../loop/commands.md` | every change requiring a decision is accompanied by Action required |
 
 ## Execution Algorithm
 
@@ -163,10 +166,16 @@ The dispatch loop is explicit: STEP_01 → STEP_02 repeat until an exit conditio
 
 ### STEP_09 — COMPLETED
 
-- Actions: check the Completion Criteria; final COMPLETED notification: working branch,
-  task commits, gate round. Terminal state. Remaining temporary resources: task branches
-  and worktrees of DONE tasks were deleted at STEP_05.6; the working branch and
-  `.execution/` are preserved.
+- Actions: check the Completion Criteria; perform post-cycle finalization
+  (`git-lifecycle.md`, section 8): squash-merge the working branch into
+  `base_branch`, run the full verification suite on the staged state, commit into
+  `base_branch` only on green. On a conflict or red tests finalization is recorded
+  as a failed `GIT_OP`, the staged state is reset, and the escalation is routed as a
+  PLAN/EXTERNAL block outside the cycle; it never rewrites history. Final COMPLETED
+  notification: working branch, task commits, gate round, and the `base_branch`
+  commit after finalization (if performed). Terminal state. Remaining temporary
+  resources: task branches and worktrees of DONE tasks were deleted at STEP_05.6;
+  the working branch and `.execution/` are preserved.
 
 ### STEP_10 — Follow-up
 
@@ -194,6 +203,9 @@ COMPLETED is set only when all hold simultaneously:
 4. The working branch contains one verified commit per task.
 5. Temporary task branches and worktrees are deleted; the COMPLETED notification is
    sent.
+6. Post-cycle finalization is reported: either `base_branch` contains the squash
+   commit integrating the working branch, or a failed `GIT_OP` with the reason
+   (conflict/red tests/user changes) is recorded and escalated outside the cycle.
 
 Completing the last step in order does not mean completion unless all criteria hold.
 
@@ -215,5 +227,5 @@ General rules:
 2. Exceeding any cap is a terminal route, not "one more attempt".
 3. All errors are recorded by events in `log.md` with the actual causes.
 4. Control commands (`/pause-loop`, `/resume-loop`, `/cancel-loop`) act from any step;
-   their behavior is defined in `loop/commands.md` and is not overridden by this
+   their behavior is defined in `../loop/commands.md` and is not overridden by this
    Workflow.

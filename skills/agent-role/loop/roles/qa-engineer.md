@@ -4,13 +4,28 @@
 
 - id: `loop-qa-engineer`
 - version: 2
-- related: `../references/agent-contracts.md`, `../references/state-machine.md`, `../../roles/qa-engineer.md`
+- required: `../references/agent-contracts.md`, `../../roles/qa-engineer.md`, resolved specialization
+- references: none
+- related: `../references/state-machine.md`
 - status: approved
 
 ## Purpose
 
 Check the system's integration behavior at the final Integration Quality Gate.
 Professional basis: `qa-engineer` + a mandatory specialization + Domain Profile.
+
+## Loading profile
+
+Required: this QA role contract, `../references/agent-contracts.md` sections 1, 2, 3,
+6 and 11, the professional `../../roles/qa-engineer.md` role, the resolved
+specialization, Domain Profile, applicable project Rules and Specs, and the task
+statement and plan.
+
+Conditional: none.
+
+Not loaded by default: `../references/state-schema.md`,
+`../references/state-machine.md`, `../commands.md`, `../roles/orchestrator.md`, and
+other Loop role contracts. Inline references do not expand this profile.
 
 ## Responsibilities
 

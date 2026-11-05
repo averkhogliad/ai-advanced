@@ -6,8 +6,13 @@
 - version: 2
 - owner: Orchestrator
 - scope: states and transitions of the Execution Loop cycle and tasks; rules for counters and blockers
-- related: `state-schema.md`, `git-lifecycle.md`, `agent-contracts.md`
+- required: none
+- references: `state-schema.md`, `git-lifecycle.md`, `agent-contracts.md`
+- related: none
 - status: approved
+
+Loading: this document is a canonical source. Cross-references are informational;
+mandatory loading follows `../SKILL.md`, section 4.
 
 ## 1. Cycle states
 
@@ -20,7 +25,7 @@
 | `GATE` | Final Integration Quality Gate |
 | `PAUSED` | Stopped by a user command |
 | `BLOCKED` | Continuation is impossible without an external decision; includes the absence of executable tasks |
-| `COMPLETED` | Gate passed, cycle finished successfully |
+| `COMPLETED` | Gate passed, cycle finished successfully; post-cycle finalization to `base_branch` is tracked separately (`git-lifecycle.md`, section 8) and does not change task statuses |
 | `CANCELLED` | Cancelled by a user command |
 
 A failed `INIT` does not create a cycle: the instance is not saved, a report on the
@@ -110,13 +115,9 @@ completed work goes through a follow-up task (Planner).
   Report on a failure — infra-retry.
 - Interrupted session (Aborted, external cancel, harness failure without a Report and
   without the stop protocol): also infra-retry, but with a mandatory incident record
-  first — `SESSION_INTERRUPTED` (`state-schema.md`, section 4), built from facts only:
-  elapsed time = system clock minus the session start event in log.md; liveness =
-  `last_heartbeat` age from the session's state file (preserved unmodified as evidence);
-  worktree check for the dead session's uncommitted changes (WIP commit into the task
-  branch or reset; the disposition goes into the event detail). A user cancel of a hung
-  session is an interruption, not an agent failure — never recorded as the agent's
-  error.
+  first — `SESSION_INTERRUPTED` (`state-schema.md`, section 4), built from facts only.
+  A user cancel of a hung session is an interruption, not an agent failure — never
+  recorded as the agent's error.
 - The retry after an interruption is a fresh session (seq + 1) of the same attempt;
   resuming a dead session is prohibited.
 - Cap: 2 per attempt. Exhaustion → task BLOCKED, category EXTERNAL. No iteration is

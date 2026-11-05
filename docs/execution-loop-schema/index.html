@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Execution Loop: схема инструкций</title>
+  <style>
+    body {
+      margin: 0;
+      padding: 32px;
+      font-family: "Segoe UI", Arial, sans-serif;
+      color: #1f2937;
+      background: #f8fafc;
+    }
+    main { max-width: 1800px; margin: 0 auto; }
+    h1 { margin: 0 0 8px; font-size: 28px; }
+    h2 { margin: 32px 0 12px; font-size: 20px; }
+    p { margin: 8px 0; line-height: 1.5; }
+    .muted { color: #6b7280; font-size: 14px; }
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 18px;
+      padding: 14px 16px;
+      margin: 18px 0 26px;
+      background: #ffffff;
+      border: 1px solid #e5e7eb;
+      border-radius: 8px;
+      font-size: 14px;
+    }
+    .key { display: inline-flex; align-items: center; gap: 8px; }
+    .box { width: 16px; height: 16px; border-radius: 3px; display: inline-block; }
+    .box.required { background: #e8f5e9; border: 2px solid #2e7d32; }
+    .box.reference { background: #e3f2fd; border: 2px solid #1565c0; }
+    .box.role { background: #fff3e0; border: 2px solid #ef6c00; }
+    .box.external { background: #f3e5f5; border: 2px solid #6a1b9a; }
+    .line { width: 34px; height: 0; display: inline-block; }
+    .line.solid { border-top: 2px solid #374151; }
+    .line.dashed { border-top: 2px dashed #374151; }
+    .diagram {
+      background: #ffffff;
+      border: 1px solid #e5e7eb;
+      border-radius: 8px;
+      padding: 12px;
+      overflow: auto;
+    }
+    .diagram img { display: block; max-width: none; height: auto; }
+    .links { margin-top: 10px; font-size: 14px; }
+    .links a { color: #1565c0; margin-right: 16px; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Execution Loop: схема инструкций</h1>
+  <p class="muted">Источник: metadata <code>required</code> / <code>references</code> / <code>related</code> и матрица <code>loop/SKILL.md</code> §4.</p>
+
+  <div class="legend">
+    <span class="key"><span class="box required"></span> required-документ</span>
+    <span class="key"><span class="box reference"></span> canonical reference</span>
+    <span class="key"><span class="box role"></span> Loop role</span>
+    <span class="key"><span class="box external"></span> professional role</span>
+    <span class="key"><span class="line solid"></span> обязательная загрузка</span>
+    <span class="key"><span class="line dashed"></span> информационная ссылка</span>
+  </div>
+
+  <h2>1. Обязательная загрузка</h2>
+  <p>Сплошные стрелки — <code>required:</code>. Граф ацикличен: reference-документы являются sinks.</p>
+  <div class="diagram">
+    <img src="loading.svg" alt="Граф обязательной загрузки Execution Loop">
+  </div>
+  <div class="links">
+    <a href="loading.svg">Открыть SVG</a>
+    <a href="loading.png">Открыть PNG</a>
+  </div>
+
+  <h2>2. Информационные ссылки</h2>
+  <p>Пунктир — <code>references:</code> и <code>related:</code>. Такие ссылки не расширяют обязательный контекст. Взаимные линии между reference-документами образуют информационные циклы, которые не вызывают загрузку.</p>
+  <div class="diagram">
+    <img src="references.svg" alt="Граф информационных ссылок Execution Loop">
+  </div>
+  <div class="links">
+    <a href="references.svg">Открыть SVG</a>
+    <a href="references.png">Открыть PNG</a>
+  </div>
+
+  <p class="muted">Файлы диаграмм: <code>loading.mmd</code>, <code>references.mmd</code>. Рендер: Mermaid CLI.</p>
+</main>
+</body>
+</html>

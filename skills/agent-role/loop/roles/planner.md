@@ -4,13 +4,28 @@
 
 - id: `loop-planner`
 - version: 3
-- related: `../references/agent-contracts.md`, `../references/state-machine.md`
+- required: `../references/state-schema.md`, `../references/state-machine.md`, `../references/agent-contracts.md`
+- references: `../references/git-lifecycle.md`
+- related: `../commands.md`, `../roles/orchestrator.md`
 - status: approved
 
 ## Purpose
 
 Substantive readiness of the task statement and the derived Execution Plan. Triage of
 problems, Strategy Reset, follow-up tasks.
+
+## Loading profile
+
+Required: this Planner role contract, `../references/state-schema.md`,
+`../references/state-machine.md`, `../references/agent-contracts.md`, the task
+statement, the approved plan context, and applicable project Rules and Specs.
+
+Conditional: `../references/git-lifecycle.md` for integration-failure triage;
+`../../roles/software-architect.md` or `../../roles/system-analyst.md` only when
+consulted on a specific question.
+
+Not loaded by default: `../commands.md`, `../roles/orchestrator.md`, and other Loop
+role contracts. Inline references do not expand this profile.
 
 ## Responsibilities
 
