@@ -18,14 +18,9 @@ Each stub contains a `{{SKILL_DIR}}` placeholder, substituted at install time.
 
 ## Install
 
-From this directory:
-
-    pwsh install.ps1                          # opencode, project scope (current dir)
-    pwsh install.ps1 -Scope global            # opencode, global registry + global skill copy
-    pwsh install.ps1 -Harness claude          # claude, project scope
-    pwsh install.ps1 -Harness claude -Scope global
-
-The installer overrides only same-named stub files and reports each written path.
+The install script is removed pending rework. Drop the stub folder for a target
+(`opencode/` or `claude/`) into the registry folder from the Layout table and
+replace `{{SKILL_DIR}}` in each stub with the skill directory.
 
 ## Uninstall
 

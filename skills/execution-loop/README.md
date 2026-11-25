@@ -18,15 +18,14 @@ and enforces the specialization precondition in every session.
 | `commands.md` | `/execute-loop`, `/status`, `/pause-loop`, `/resume-loop`, `/cancel-loop`, notification formats |
 | `roles/` | Process role contracts: Orchestrator, Planner, Coder, Reviewer, Integration Agent, QA |
 | `references/` | Canonical sources: state schema (WAL), state machine, agent contracts, git lifecycle |
-| `adapters/` | Command registration per harness (`opencode/`, `claude/`), `install.ps1` |
+| `adapters/` | Command registration stubs per harness (`opencode/`, `claude/`) |
 
 ## Install commands
 
-From `adapters/`:
-
-    pwsh install.ps1                          # opencode, project scope
-    pwsh install.ps1 -Scope global            # opencode, global registry
-    pwsh install.ps1 -Harness claude          # claude, project scope
+The install script is removed pending rework. Drop the stub folder for a target
+into the harness registry (`.opencode/commands/` or `~/.config/opencode/commands/`
+for opencode; `.claude/commands/` or `~/.claude/commands/` for claude) and replace
+`{{SKILL_DIR}}` in each stub with the skill directory.
 
 Command semantics stay canonical in `commands.md`; the invocation contract is
 `SKILL.md`, section 2.1 (bare command names work without registry stubs).

@@ -39,7 +39,7 @@ without loading the `agent-role` Skill.
 The result is a pair:
 
 - **role** — one identifier from the list below.
-- **domain** — `backend`, `frontend`, or `none`.
+- **domain** — `backend`, `frontend`, `ai`, or `none`.
 
 | role | domain | specialization required |
 |---|---|---|
@@ -47,8 +47,9 @@ The result is a pair:
 | `software-architect` | `none` | no |
 | `senior-developer` | `backend` or `frontend` | **yes** |
 | `qa-engineer` | `backend` or `frontend` | **yes** |
+| `consultant` | `ai` | **yes** |
 
-For `senior-developer` and `qa-engineer` specialization is mandatory. Without a loaded
+For `senior-developer`, `qa-engineer`, and `consultant` specialization is mandatory. Without a loaded
 specialization the agent does not start reading project Rules, Specs, and code to solve
 the task (reading the Domain Profile only to determine the domain is allowed).
 
@@ -62,8 +63,12 @@ load other roles' or specializations' files.
 - Architectural proposal and technical trade-off analysis — `software-architect`.
 - Implementation, defect fix, or refactoring — `senior-developer` + domain.
 - Test design, test-failure analysis, and coverage assessment — `qa-engineer` + domain.
-- Ordinary questions and explanations — no role Skill, unless a specialized role is
-  required.
+- Subject-expert consultation on a specialized subject (answer, explain, compare,
+  evaluate, recommend; no code changes) — `consultant` + specialization. Design of
+  the user's own system (modules, contracts, integrations) stays with
+  `software-architect`.
+- Ordinary questions and explanations — no role Skill, unless the question requires
+  subject-expert consultation — then `consultant` + specialization.
 
 ## Competence vocabulary
 
@@ -76,6 +81,7 @@ concrete roles. This rule owns the binding:
 | testing competence of domain X | `qa-engineer` + specialization X |
 | requirements-analysis competence | `system-analyst` |
 | architecture competence | `software-architect` |
+| AI/LLM consultation competence | `consultant` + specialization `ai` |
 
 Activities and their competences:
 
@@ -101,6 +107,9 @@ hand:
 - backend — server logic, persistence, integrations, background processing, API
   contracts on the server.
 - frontend — client code, UI, interface state, API interaction from the client side.
+- ai — AI/LLM subject: models, agents, prompts, evals. Currently the consultation
+  domain of `consultant`; AI-related implementation routes by the primary change
+  area (backend/frontend).
 - If the task is both backend and frontend — pick the domain by the primary area of
   change. Note the adjacent part in the plan, but specialization is one.
 - If the domain cannot be determined reliably and it matters — ask for clarification.

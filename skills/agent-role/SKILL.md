@@ -2,9 +2,9 @@
 name: agent-role
 description: >
   Select and execute one of the project roles: system-analyst, software-architect,
-  senior-developer, qa-engineer. Use when a task requires role-specific behavior.
-  Resolves a (role, domain) pair and loads the matching specialization from
-  specializations/index.md for senior-developer and qa-engineer.
+  senior-developer, qa-engineer, consultant. Use when a task requires role-specific
+  behavior. Resolves a (role, domain) pair and loads the matching specialization
+  from specializations/index.md for senior-developer, qa-engineer, and consultant.
 license: MIT
 compatibility: opencode
 metadata:
@@ -25,8 +25,9 @@ is required. The index is the single source of role mappings and specialization
 requirements. Do not infer file paths from identifiers.
 
 If the role requires specialization:
-1. Determine the domain (backend/frontend). Reading the Domain Profile solely to
-   determine the domain is permitted; making project-specific decisions is not.
+1. Determine the domain (one of the role's domains in `roles/index.md`: backend,
+   frontend, ai). Reading the Domain Profile solely to determine the domain is
+   permitted; making project-specific decisions is not.
 2. Read `specializations/index.md` and resolve the pair (role, domain) to a
    specialization file.
 3. If the domain cannot be determined reliably and the choice materially affects the
@@ -64,8 +65,8 @@ conventions.
 
 ## 3. Hard precondition for specialization
 
-For roles that require specialization (`senior-developer`, `qa-engineer`), the
-specialization is a required input, not an optional hint.
+For roles that require specialization (`senior-developer`, `qa-engineer`,
+`consultant`), the specialization is a required input, not an optional hint.
 
 If the specialization is not loaded:
 - stop before reading any project Rules, Specs, or source code for the task;

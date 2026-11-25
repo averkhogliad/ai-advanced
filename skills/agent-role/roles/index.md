@@ -9,6 +9,7 @@ and instruction files.
 | `software-architect` | no | — | `roles/software-architect.md` |
 | `senior-developer` | yes | backend, frontend | `roles/senior-developer.md` |
 | `qa-engineer` | yes | backend, frontend | `roles/qa-engineer.md` |
+| `consultant` | yes | ai | `roles/consultant.md` |
 
 ## Rules for this index
 

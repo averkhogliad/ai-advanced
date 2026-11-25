@@ -9,6 +9,7 @@ specialization file.
 | `senior-developer` | frontend | `developer/frontend.md` |
 | `qa-engineer` | backend | `qa/backend.md` |
 | `qa-engineer` | frontend | `qa/frontend.md` |
+| `consultant` | ai | `consultant/ai.md` |
 
 ## Rules for this index
 
