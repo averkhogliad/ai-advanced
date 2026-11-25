@@ -1,11 +1,11 @@
-# Execution Loop State Machine
+# Dev Loop State Machine
 
 ## Metadata
 
-- id: `execution-loop-state-machine`
+- id: `dev-loop-state-machine`
 - version: 2
 - owner: Orchestrator
-- scope: states and transitions of the Execution Loop cycle and tasks; rules for counters and blockers
+- scope: states and transitions of the Dev Loop cycle and tasks; rules for counters and blockers
 - required: none
 - references: `state-schema.md`, `git-lifecycle.md`, `agent-contracts.md`
 - related: none
@@ -45,10 +45,10 @@ A separate WAITING state is not introduced: the absence of executable tasks is `
 | `GATE → COMPLETED` | QA and Gate Reviewer: no BLOCKING remarks |
 | `GATE → RUNNING` | follow-up tasks created, `gate_rounds_used < max_gate_rounds` |
 | `GATE → BLOCKED` | rounds exhausted, escalation to the user |
-| `RUNNING/GATE → PAUSED` | `/pause-loop` command; pause protocol performed |
-| `PAUSED → RUNNING/GATE` | `/resume-loop`, state/log/Git check passed; target status is `paused_from` |
-| `BLOCKED → RUNNING` | `/resume-loop` after blockers are cleared; from BLOCKED always returns to RUNNING |
-| any → `CANCELLED` | `/cancel-loop` command, cancel protocol performed |
+| `RUNNING/GATE → PAUSED` | `/dev-loop pause` command; pause protocol performed |
+| `PAUSED → RUNNING/GATE` | `/dev-loop resume`, state/log/Git check passed; target status is `paused_from` |
+| `BLOCKED → RUNNING` | `/dev-loop resume` after blockers are cleared; from BLOCKED always returns to RUNNING |
+| any → `CANCELLED` | `/dev-loop cancel` command, cancel protocol performed |
 | `PAUSED → CANCELLED` | allowed: cancel from pause |
 
 ## 3. Task states
@@ -168,7 +168,7 @@ Planner via a Strategy Reset report with a verdict of futility.
   unavailable, environment broken).
 - Semantics: halted, requires an external decision. It is not PAUSED.
 - Not set artificially when executable work is available.
-- Clearing: `/resume-loop` after blockers are cleared; all active blockers in
+- Clearing: `/dev-loop resume` after blockers are cleared; all active blockers in
   state.yaml must be closed by UNBLOCK events.
 
 ### 7.3 Routing

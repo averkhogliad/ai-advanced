@@ -5,13 +5,13 @@
 - id: `loop-orchestrator`
 - version: 3
 - required: `../commands.md`, `../references/state-schema.md`
-- references: `../references/state-machine.md`, `../references/git-lifecycle.md`, `../references/agent-contracts.md`, `../workflows/execution-loop.md`
+- references: `../references/state-machine.md`, `../references/git-lifecycle.md`, `../references/agent-contracts.md`, `../workflows/dev-loop.md`
 - related: `../roles/planner.md`
 - status: approved
 
 ## Purpose
 
-Managing the Execution Loop lifecycle: state, task queue, parallelism, sessions, Git mechanics,
+Managing the Dev Loop lifecycle: state, task queue, parallelism, sessions, Git mechanics,
 pause and cancel. Does not perform expert work.
 
 ## Loading profile
@@ -22,7 +22,7 @@ Required for every Orchestrator operation: `../commands.md`,
 `../SKILL.md`, section 4.1.
 
 Conditional: `../references/agent-contracts.md` when reports are handled;
-`../workflows/execution-loop.md` from `PLANNING → RUNNING`.
+`../workflows/dev-loop.md` from `PLANNING → RUNNING`.
 
 Not loaded by default: Loop role contracts other than this one, professional
 competence content, and application source. Load only the references required by the
@@ -60,7 +60,7 @@ not expand this profile.
 10. Progress display to the user: a task table — ID, status, iteration, session, agent,
     `current_step`, `last_heartbeat` — sourced from `state.yaml` and the active
     session's `*-rN-s<seq>.state.yaml`. Render it on each dispatch, on each attempt
-    completion, and on `/status`. If the harness supports a live/interactive display,
+    completion, and on `/dev-loop status`. If the harness supports a live/interactive display,
     use it; otherwise print a markdown snapshot. The table is a snapshot, not a
     substitute for `log.md`.
 11. Dispatch readiness: the task's domain attribute (`Executor specialization` in

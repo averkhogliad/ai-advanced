@@ -1,7 +1,8 @@
 # Loop command adapters
 
-Harness command registries do not scan the Skill directory, so the Execution Loop
-commands (`/execute-loop`, `/status`, `/pause-loop`, `/resume-loop`, `/cancel-loop`)
+Harness command registries do not scan the Skill directory, so the Dev Loop
+commands (`/dev-loop exec`, `/dev-loop status`, `/dev-loop pause`,
+`/dev-loop resume`, `/dev-loop cancel`)
 need a thin registration per harness to be invocable from the composer. The stubs here
 are pointers only: command semantics remain canonical in `../commands.md`, and the
 invocation contract (commands may also arrive as plain message text, `/` optional) is
@@ -14,16 +15,15 @@ invocation contract (commands may also arrive as plain message text, `/` optiona
 | `opencode/` | `.opencode/commands/` (project) or `~/.config/opencode/commands/` (global) |
 | `claude/` | `.claude/commands/` (project) or `~/.claude/commands/` (global) |
 
-Each stub contains a `{{SKILL_DIR}}` placeholder, substituted at install time.
+The router stub contains a `{{SKILL_DIR}}` placeholder, substituted at install time.
 
 ## Install
 
-The install script is removed pending rework. Drop the stub folder for a target
+The install script is removed pending rework. Drop the router stub for a target
 (`opencode/` or `claude/`) into the registry folder from the Layout table and
-replace `{{SKILL_DIR}}` in each stub with the skill directory.
+replace `{{SKILL_DIR}}` in it with the skill directory.
 
 ## Uninstall
 
-Delete the five Loop stub files (`execute-loop`, `status`, `pause-loop`,
-`resume-loop`, `cancel-loop`) from the harness registry folder. No other files are
-touched.
+Delete the `dev-loop` router stub file from the harness registry folder. No other
+files are touched.

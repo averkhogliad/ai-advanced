@@ -1,11 +1,11 @@
-# Execution Loop Agent Contracts
+# Dev Loop Agent Contracts
 
 ## Metadata
 
-- id: `execution-loop-agent-contracts`
+- id: `dev-loop-agent-contracts`
 - version: 3
 - owner: Orchestrator
-- scope: input and output data formats of Execution Loop participants
+- scope: input and output data formats of Dev Loop participants
 - required: none
 - references: `state-schema.md`, `state-machine.md`, `git-lifecycle.md`, `../commands.md`
 - related: none

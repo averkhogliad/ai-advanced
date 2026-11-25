@@ -1,8 +1,8 @@
-# Execution Loop Git Lifecycle
+# Dev Loop Git Lifecycle
 
 ## Metadata
 
-- id: `execution-loop-git-lifecycle`
+- id: `dev-loop-git-lifecycle`
 - version: 1
 - owner: Orchestrator
 - scope: branching, worktree, WIP commits, integration, pause/cancel, Git-operation safety

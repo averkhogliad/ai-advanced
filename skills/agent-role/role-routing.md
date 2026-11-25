@@ -6,9 +6,9 @@ Specialization is selected here, not as a separate step afterwards.
 ## Scope of application
 
 The rule applies in every session, including subagent sessions started by process skills
-(workflows, the Execution Loop). A subagent session resolves the pair the same way as a
+(workflows, the Dev Loop). A subagent session resolves the pair the same way as a
 top-level one. For a task with an explicit domain attribute (for example, the
-`Executor specialization` field of an Execution Loop `task.md`) the domain is taken from
+`Executor specialization` field of a Dev Loop `task.md`) the domain is taken from
 it; otherwise it is determined from the task substance.
 
 ## Main principle
@@ -57,6 +57,15 @@ Pass the pair to the `agent-role` Skill; `roles/index.md` maps role to the role 
 `specializations/index.md` maps the (role, domain) pair to the specialization file. Do not
 load other roles' or specializations' files.
 
+## Role attribution in the response
+
+Every response of a session that resolved a (role, domain) pair opens with a single
+line stating the applied role and, when loaded, the specialization, for example:
+`role: senior-developer, specialization: backend`. For a role without
+specialization the line names the role only, for example: `role: system-analyst`.
+Omitting this line is a protocol violation. The line states facts and does not
+replace the role's report requirements.
+
 ## Role selection
 
 - Requirements and domain analysis without implementation — `system-analyst`.
@@ -72,7 +81,7 @@ load other roles' or specializations' files.
 
 ## Competence vocabulary
 
-Process documents (workflows, Execution Loop role contracts) name competences, never
+Process documents (workflows, Dev Loop role contracts) name competences, never
 concrete roles. This rule owns the binding:
 
 | Competence | Binding |

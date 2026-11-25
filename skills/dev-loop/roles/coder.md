@@ -58,7 +58,7 @@ reconstruct its contents from memory.
 
 ## Confirmation protocol inside the Loop
 
-The global `confirmation.md` protocol is replaced inside Execution Loop by a boundary
+The global `confirmation.md` protocol is replaced inside Dev Loop by a boundary
 of authority:
 
 - The start Approval covers all work inside the Loop: mutations within the task branch,

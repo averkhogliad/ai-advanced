@@ -5,7 +5,7 @@ this table before reading a workflow file.
 
 | Workflow | File | Status |
 |---|---|---|
-| `execution-loop` | `execution-loop.md` | implemented |
+| `dev-loop` | `dev-loop.md` | implemented |
 | `code-review` | `review.md` | implemented |
 | `bugfix` | `bugfix.md` | implemented |
 | `security-review` | `security-review.md` | implemented |

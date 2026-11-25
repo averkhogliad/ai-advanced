@@ -1,9 +1,9 @@
-# Workflow: Execution Loop
+# Workflow: Dev Loop
 
 ## Metadata
 
-- id: `execution-loop`
-- name: Execution Loop
+- id: `dev-loop`
+- name: Dev Loop
 - purpose: managed execution of an approved task statement through specialized agents with verifiable results
 - version: 2
 - scope: cycle execution from the RUNNING status to a terminal state
@@ -16,7 +16,7 @@
 
 ## Preconditions
 
-Entry into the Workflow — a cycle in the RUNNING status, created by the `/execute-loop`
+Entry into the Workflow — a cycle in the RUNNING status, created by the `/dev-loop exec`
 command (`../commands.md`). Before the first dispatch step Orchestrator checks:
 
 | # | Condition | Check | On failure |
@@ -30,7 +30,7 @@ command (`../commands.md`). Before the first dispatch step Orchestrator checks:
 
 | Input | Format | Mandatory | Source |
 |---|---|---|---|
-| Task statement and plan | `plan.md` | yes | Planner, via `/execute-loop` |
+| Task statement and plan | `plan.md` | yes | Planner, via `/dev-loop exec` |
 | State | `state.yaml` | yes | Orchestrator |
 | History | `log.md` | yes | Orchestrator |
 | Tasks | `tasks/<ID>/task.md` | yes | Orchestrator (from the plan) |
@@ -150,7 +150,7 @@ The dispatch loop is explicit: STEP_01 → STEP_02 repeat until an exit conditio
 - Actions: status BLOCKED, event, LOOP_BLOCKED notification with the list of blockers
   (Action required). Tasks with status RUNNING are suspended by the cycle-status rules;
   task statuses are not mutated.
-- Exit: `/resume-loop` after blockers are cleared (UNBLOCK events) → STEP_01.
+- Exit: `/dev-loop resume` after blockers are cleared (UNBLOCK events) → STEP_01.
 
 ### STEP_08 — GATE
 
@@ -229,6 +229,6 @@ General rules:
 1. After an error requiring a halt or escalation, continuation is prohibited.
 2. Exceeding any cap is a terminal route, not "one more attempt".
 3. All errors are recorded by events in `log.md` with the actual causes.
-4. Control commands (`/pause-loop`, `/resume-loop`, `/cancel-loop`) act from any step;
+4. Control commands (`/dev-loop pause`, `/dev-loop resume`, `/dev-loop cancel`) act from any step;
    their behavior is defined in `../commands.md` and is not overridden by this
    Workflow.

@@ -16,7 +16,7 @@ backend/frontend/ai specializations.
 ## Session rule
 
 `role-routing.md` must reach every session, including subagent sessions of process
-skills (workflows, managed execution loops). It owns all concrete bindings: activity →
+skills (workflows, the Dev Loop). It owns all concrete bindings: activity →
 (role, domain), the competence vocabulary, and the specialization precondition.
 
 For opencode global, the rule is delivered with the deployed skill copy

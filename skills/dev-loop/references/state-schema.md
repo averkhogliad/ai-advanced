@@ -1,8 +1,8 @@
-# Execution Loop State Schema and Persistence
+# Dev Loop State Schema and Persistence
 
 ## Metadata
 
-- id: `execution-loop-state-schema`
+- id: `dev-loop-state-schema`
 - version: 2
 - owner: Orchestrator
 - scope: storage layout, state.yaml schema, log.md format, write and recovery protocol
@@ -260,7 +260,7 @@ needed to rebuild state.
 A registry of all cycles: `<plan-id> | status | working branch | created | completed`.
 Orchestrator updates it on creation, cycle status change, and completion.
 Used by commands to find the active cycle (at most one cycle is RUNNING at a time —
-`commands.md`, `/execute-loop` step 1).
+`commands.md`, `/dev-loop exec` step 1).
 
 ## 8a. loop-log.md
 
@@ -286,4 +286,4 @@ Every mutation command starts with step 0:
 2. Perform the consistency check per section 6.
 3. Close incomplete mutations before any command action.
 
-`/status` — read only; checks are performed, no mutations.
+`/dev-loop status` — read only; checks are performed, no mutations.

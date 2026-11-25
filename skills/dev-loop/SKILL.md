@@ -1,5 +1,5 @@
 ---
-name: execution-loop
+name: dev-loop
 description: >
   Managed execution of a prepared task specification through specialized AI agents:
   readiness check, planning, parallel coders in isolated worktrees, independent review,
@@ -12,18 +12,18 @@ metadata:
   layer: project
 ---
 
-# Execution Loop
+# Dev Loop
 
 ## 1. Purpose and boundaries
 
-Execution Loop is a process layer. It does not duplicate professional competence,
+Dev Loop is a process layer. It does not duplicate professional competence,
 Domain Profiles, or Workflows. Loop process roles (`roles/`) bind process duties;
 professional competence is supplied per the session role-routing rule — the competence
 vocabulary and its binding live there.
 
 Single source rules — no duplication:
 
-- Process algorithm: `workflows/execution-loop.md`
+- Process algorithm: `workflows/dev-loop.md`
 - Commands and user notifications: `commands.md`
 - Process role contracts: `roles/`
 - State, storage, WAL protocol: `references/state-schema.md`
@@ -36,21 +36,24 @@ duplication as a defect of this Skill.
 
 ## 2. When to load
 
-Load this document when the user invokes an Execution Loop command
-(`/execute-loop`, `/status`, `/pause-loop`, `/resume-loop`, `/cancel-loop`) or when an
-active Loop session requires Orchestrator behavior.
+Load this document when the user invokes a Dev Loop command
+(`/dev-loop exec`, `/dev-loop status`, `/dev-loop pause`, `/dev-loop resume`,
+`/dev-loop cancel`) or when an active Dev Loop session requires Orchestrator behavior.
 
 ### 2.1 Invocation contract
 
-A Loop command reaches the model as message text. The contract is harness-independent:
+A Dev Loop command reaches the model as message text. The contract is
+harness-independent:
 
-1. The first message token that names a command from `commands.md` (leading `/`
-   stripped, if present) is the invoked command; the remaining text is that command's
-   argument.
+1. A command of the `dev-loop` namespace is named by two tokens: the literal
+   `dev-loop` and one subcommand of `exec`, `status`, `pause`, `resume`, `cancel`
+   from `commands.md`. For `exec` the subcommand token is optional: the bare
+   `dev-loop` with the remainder text is the `exec` form. The remaining text after
+   the resolved tokens is that command's argument.
 2. The leading `/` is decoration. A harness registry may expand it through an adapter
-   (`adapters/` in this Skill directory); a raw slash token and the bare name must
-   resolve to the same command.
-3. Registration is never a precondition of Loop operation — adapters are a
+   (`adapters/` in this Skill directory); a raw slash token pair and the bare name
+   must resolve to the same command.
+3. Registration is never a precondition of Dev Loop operation — adapters are a
    distribution convenience. If a harness rejects the slash form, the bare-name form
    is canonical.
 
@@ -93,13 +96,13 @@ profile. It does not recursively load documents found through `references:` or
 
 | Operation | Required | Conditional | Not loaded by default |
 |---|---|---|---|
-| `/execute-loop` | `commands.md`, `roles/orchestrator.md`, `references/state-schema.md`, `references/state-machine.md`, `references/git-lifecycle.md` | `workflows/execution-loop.md` from `PLANNING → RUNNING`; `references/agent-contracts.md` when report handling starts | Role contracts other than Orchestrator; professional competence content; application source |
-| `/status` | `commands.md`, `roles/orchestrator.md`, `references/state-schema.md` | `references/state-machine.md` when interpreting a transition; `references/git-lifecycle.md` when Git detail is needed | `references/agent-contracts.md` unless report fields must be interpreted |
-| `/pause-loop` | `commands.md`, `roles/orchestrator.md`, `references/state-schema.md`, `references/state-machine.md`, `references/git-lifecycle.md` | none | Other role contracts; professional competence content |
-| `/resume-loop` | `commands.md`, `roles/orchestrator.md`, `references/state-schema.md`, `references/state-machine.md`, `references/agent-contracts.md` | `references/git-lifecycle.md` when a Git-state check is needed | Other role contracts; professional competence content |
-| `/cancel-loop` | `commands.md`, `roles/orchestrator.md`, `references/state-schema.md`, `references/git-lifecycle.md` | `references/state-machine.md` when a transition is interpreted | Other role contracts; professional competence content |
-| RUNNING dispatch | `workflows/execution-loop.md`, `roles/orchestrator.md`, `references/state-schema.md`, `references/state-machine.md`, `references/git-lifecycle.md`, `references/agent-contracts.md` | none | Role contracts other than Orchestrator; professional competence content; application source |
-| Final Gate | `workflows/execution-loop.md`, `roles/orchestrator.md`, `references/state-schema.md`, `references/state-machine.md`, `references/agent-contracts.md` | `references/git-lifecycle.md` when a commit or branch fact is verified | Role contracts other than Orchestrator; professional competence content; application source |
+| `/dev-loop exec` | `commands.md`, `roles/orchestrator.md`, `references/state-schema.md`, `references/state-machine.md`, `references/git-lifecycle.md` | `workflows/dev-loop.md` from `PLANNING → RUNNING`; `references/agent-contracts.md` when report handling starts | Role contracts other than Orchestrator; professional competence content; application source |
+| `/dev-loop status` | `commands.md`, `roles/orchestrator.md`, `references/state-schema.md` | `references/state-machine.md` when interpreting a transition; `references/git-lifecycle.md` when Git detail is needed | `references/agent-contracts.md` unless report fields must be interpreted |
+| `/dev-loop pause` | `commands.md`, `roles/orchestrator.md`, `references/state-schema.md`, `references/state-machine.md`, `references/git-lifecycle.md` | none | Other role contracts; professional competence content |
+| `/dev-loop resume` | `commands.md`, `roles/orchestrator.md`, `references/state-schema.md`, `references/state-machine.md`, `references/agent-contracts.md` | `references/git-lifecycle.md` when a Git-state check is needed | Other role contracts; professional competence content |
+| `/dev-loop cancel` | `commands.md`, `roles/orchestrator.md`, `references/state-schema.md`, `references/git-lifecycle.md` | `references/state-machine.md` when a transition is interpreted | Other role contracts; professional competence content |
+| RUNNING dispatch | `workflows/dev-loop.md`, `roles/orchestrator.md`, `references/state-schema.md`, `references/state-machine.md`, `references/git-lifecycle.md`, `references/agent-contracts.md` | none | Role contracts other than Orchestrator; professional competence content; application source |
+| Final Gate | `workflows/dev-loop.md`, `roles/orchestrator.md`, `references/state-schema.md`, `references/state-machine.md`, `references/agent-contracts.md` | `references/git-lifecycle.md` when a commit or branch fact is verified | Role contracts other than Orchestrator; professional competence content; application source |
 | Report handling | `references/agent-contracts.md` | none | Role contracts, state files, workflow |
 
 ### 4.2 Role profiles

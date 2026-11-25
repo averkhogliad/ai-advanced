@@ -1,19 +1,19 @@
-# Execution Loop Commands
+# Dev Loop Commands
 
 ## Metadata
 
-- id: `execution-loop-commands`
+- id: `dev-loop-commands`
 - version: 2
 - owner: Orchestrator
 - scope: behavior of cycle control commands and notification formats
 - required: `references/state-schema.md`
-- references: `references/state-machine.md`, `references/git-lifecycle.md`, `roles/orchestrator.md`, `workflows/execution-loop.md`
+- references: `references/state-machine.md`, `references/git-lifecycle.md`, `roles/orchestrator.md`, `workflows/dev-loop.md`
 - related: none
 - status: approved
 
 ## General rules
 
-1. One mutation command at a time. `/status` — read, no restrictions.
+1. One mutation command at a time. `/dev-loop status` — read, no restrictions.
 2. Loading: `references/state-schema.md` is required for every command. State-machine
    and Git-lifecycle are required only by the mutation commands that use them, per
    `SKILL.md`, section 4.1. The `references:` entry for `roles/orchestrator.md` is
@@ -29,7 +29,9 @@
 6. Invocation contract — `SKILL.md`, section 2.1. This file defines command behavior,
    not the invocation path.
 
-## /execute-loop `<task-statement>`
+## /dev-loop exec `<task-statement>`
+
+Alias: the bare `/dev-loop <task-statement>` — the `exec` subcommand is implied.
 
 Argument: a file path or inline text. For a path — verify the file exists and is
 accessible before the Readiness Check. Missing/inaccessible → reject with a reason;
@@ -37,17 +39,17 @@ step 2 is not performed.
 
 | # | Step | Actor | Outcome |
 |---|---|---|---|
-| 1 | Registry: does an active cycle exist? | Orchestrator | Yes → reject: plan_id + link to `/status`. No → step 2 |
+| 1 | Registry: does an active cycle exist? | Orchestrator | Yes → reject: plan_id + link to `/dev-loop status`. No → step 2 |
 | 2 | Organizational Readiness Check: repository accessible; git correct; working dir and branch determined; no uncommitted changes; `worktrees_root` available for worktree creation; `.execution/` writable | Orchestrator | Failure → report with the list of unresolved items; cycle is not created |
 | 3 | Substantive Readiness Check: goal, requirements, result, acceptance criteria, constraints, risks — complete and consistent | Planner | Material gaps → a list of clarifications to the user; cycle is not created |
 | 4 | Create `.execution/<plan-id>/` (state.yaml status READY, log.md, index.md entry), event READINESS_PASSED | Orchestrator | — |
 | 5 | Approval request: show the final task statement (goal, result, criteria, risks and mitigations), wait for explicit consent | Orchestrator | Refusal → delete the cycle structure, APPROVAL_DENIED notification. Cycle is not created |
 | 6 | Approval received → event APPROVAL, status PLANNING | Orchestrator | — |
 | 7 | Execution Plan into `plan.md` | Planner | Problem requiring the user → step 8; plan ready → step 9 |
-| 8 | Status BLOCKED, notification with the reason | Orchestrator | User decision → `/resume-loop` |
-| 9 | Create the working branch `exec/<plan-id>`; status RUNNING; PLAN_READY notification (plan, subtasks, dependencies, parallelization, number of coders) | Orchestrator | Then — Workflow `workflows/execution-loop.md` |
+| 8 | Status BLOCKED, notification with the reason | Orchestrator | User decision → `/dev-loop resume` |
+| 9 | Create the working branch `exec/<plan-id>`; status RUNNING; PLAN_READY notification (plan, subtasks, dependencies, parallelization, number of coders) | Orchestrator | Then — Workflow `workflows/dev-loop.md` |
 
-## /status
+## /dev-loop status
 
 Read, always available, no mutations. Output:
 
@@ -60,7 +62,7 @@ Read, always available, no mutations. Output:
 
 No active cycle — a list of completed ones from `index.md`.
 
-## /pause-loop
+## /dev-loop pause
 
 Preconditions: status RUNNING or GATE. Otherwise reject with a reason.
 
@@ -73,7 +75,7 @@ Preconditions: status RUNNING or GATE. Otherwise reject with a reason.
 5. Do not mutate task statuses. `paused_from` = current status.
 6. Status PAUSED, event PAUSED, notification: stopped tasks, preserved worktrees.
 
-## /resume-loop
+## /dev-loop resume
 
 Preconditions: status PAUSED or BLOCKED. Otherwise reject.
 
@@ -89,12 +91,12 @@ Preconditions: status PAUSED or BLOCKED. Otherwise reject.
    input — the full `coder-rN.md` of the current attempt (resume of the same attempt).
 5. Event RESUMED, notification: resumed tasks, blockers, gate round.
 
-## /cancel-loop
+## /dev-loop cancel
 
 Preconditions: cycle exists, status is not CANCELLED and not COMPLETED.
 
 1. Event CANCEL_REQUEST.
-2. Stop agents: as in `/pause-loop`, the same timeout.
+2. Stop agents: as in `/dev-loop pause`, the same timeout.
 3. Do not start new Git operations; complete started ones.
 4. Preserve uncommitted changes: WIP commit into the task branch — by the coder on
    stop, otherwise by Orchestrator on cleanup. Do not lose uncommitted changes.

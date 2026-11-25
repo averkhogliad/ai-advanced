@@ -1,4 +1,4 @@
-# execution-loop Skill
+# dev-loop Skill
 
 Managed execution of a prepared task specification: readiness check, planning, parallel
 coders in isolated worktrees, independent review, staged squash-merge integration,
@@ -14,8 +14,8 @@ and enforces the specialization precondition in every session.
 | Path | Purpose |
 |---|---|
 | `SKILL.md` | Canonical loading policy, per-operation and per-role profiles |
-| `workflows/execution-loop.md` | Process algorithm: STEP_01–STEP_10 |
-| `commands.md` | `/execute-loop`, `/status`, `/pause-loop`, `/resume-loop`, `/cancel-loop`, notification formats |
+| `workflows/dev-loop.md` | Process algorithm: STEP_01–STEP_10 |
+| `commands.md` | `/dev-loop exec`, `/dev-loop status`, `/dev-loop pause`, `/dev-loop resume`, `/dev-loop cancel`, notification formats |
 | `roles/` | Process role contracts: Orchestrator, Planner, Coder, Reviewer, Integration Agent, QA |
 | `references/` | Canonical sources: state schema (WAL), state machine, agent contracts, git lifecycle |
 | `adapters/` | Command registration stubs per harness (`opencode/`, `claude/`) |
