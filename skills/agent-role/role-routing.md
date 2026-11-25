@@ -3,6 +3,14 @@
 This rule selects the **(role, domain)** pair and passes it to the `agent-role` Skill.
 Specialization is selected here, not as a separate step afterwards.
 
+## Scope of application
+
+The rule applies in every session, including subagent sessions started by process skills
+(workflows, the Execution Loop). A subagent session resolves the pair the same way as a
+top-level one. For a task with an explicit domain attribute (for example, the
+`Executor specialization` field of an Execution Loop `task.md`) the domain is taken from
+it; otherwise it is determined from the task substance.
+
 ## Main principle
 
 Select the role by the user's end goal, not by the nearest preparatory step.
@@ -12,7 +20,7 @@ If the user asks to prepare an implementation, defect-fix, or refactoring plan, 
 developer role, fix the domain, and load the `agent-role` Skill before starting code
 research.
 
-Constraints like "analysis only", "prepare a plan", or "change nothing until confirmed"
+Constraints like "analysis only", "prepare a plan", "change nothing until confirmed"
 restrict allowable actions but do not cancel role and specialization selection.
 
 `system-analyst` does not replace the developer just because requirement gaps are
@@ -57,6 +65,34 @@ load other roles' or specializations' files.
 - Ordinary questions and explanations — no role Skill, unless a specialized role is
   required.
 
+## Competence vocabulary
+
+Process documents (workflows, Execution Loop role contracts) name competences, never
+concrete roles. This rule owns the binding:
+
+| Competence | Binding |
+|---|---|
+| development competence of domain X | `senior-developer` + specialization X |
+| testing competence of domain X | `qa-engineer` + specialization X |
+| requirements-analysis competence | `system-analyst` |
+| architecture competence | `software-architect` |
+
+Activities and their competences:
+
+- Implementation, refactoring, defect fix — development competence.
+- Review of implementation changes (task review, integration review, final gate) —
+  development competence of the reviewed domain.
+- Resolution of an integration conflict — development competence of the conflicting
+  areas' domain.
+- Test design, verification of integrated behavior, regression checking — testing
+  competence.
+- Requirements analysis, architectural consultation — the corresponding competence
+  above, used when a process role or workflow explicitly consults it.
+
+A session whose task names a competence resolves it through this table before any
+substantive work; the loading rules below apply unchanged. The hard precondition
+(specialization before project Rules, Specs, and code) applies to every resolution.
+
 ## Domain selection
 
 Domain is determined by the substance of the task, not by the file that happens to be at
@@ -73,16 +109,16 @@ hand:
 
 ## Loading
 
-The Skill-loading tool accepts only the Skill name. Role and domain identifiers are
-passed through the task context or the `/agent-role` command.
-
 Order:
 
-1. Fix the (role, domain) pair.
-2. Load the `agent-role` Skill; inside it the role is resolved via `roles/index.md`.
-3. If specialization is required — read the specialization file via `read` by the path
-   from `specializations/index.md`.
-4. Do not repeat selection if the pair is already fixed.
+1. Fix the (role, domain) pair. Do not run selection twice for the same task.
+2. Load the `agent-role` Skill using the available Skill-loading mechanism. Resolve the
+   role identifier via `roles/index.md` and, where required, the specialization via
+   `specializations/index.md` of that Skill.
+3. Read only the resolved role file and, if required, the resolved specialization file.
+   Do not read other roles' or specializations' files.
+4. The `agent-role` Skill's initialization rules and hard precondition apply in full,
+   including in subagent sessions.
 
 If the user explicitly specified a supported role (including via `/agent-role`), use it
 and do not override the selection by criteria. Domain under explicit role is determined
@@ -101,8 +137,8 @@ Ask for clarification before loading the `agent-role` Skill only when the type o
 or the main role cannot be reliably determined from the request.
 
 For composite tasks of the form "design and implement", first pick the
-`software-architect` role (domain `none`), fix the identifier, and load the
-`agent-role` Skill. The architect may request missing information and stop before
+`software-architect` role (domain `none`), fix the identifier, and load the `agent-role`
+Skill. The architect may request missing information and stop before
 choosing a solution. The next role is chosen by the user or the orchestrator after the
 architectural stage completes and the required confirmation is given.
 
