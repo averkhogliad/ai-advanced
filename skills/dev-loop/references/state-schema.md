@@ -3,11 +3,11 @@
 ## Metadata
 
 - id: `dev-loop-state-schema`
-- version: 2
+- version: 3
 - owner: Orchestrator
 - scope: storage layout, state.yaml schema, log.md format, write and recovery protocol
 - required: none
-- references: `state-machine.md`, `git-lifecycle.md`, `agent-contracts.md`, `../commands.md`
+- references: `state-machine.md`, `git-lifecycle.md`, `agent-contracts.md`, `../commands/index.md`
 - related: none
 - status: approved
 
@@ -104,10 +104,11 @@ work goes through a follow-up task.
 ```yaml
 version: 1
 plan_id: <plan-id>
-status: RUNNING            # READY|PLANNING|RUNNING|GATE|PAUSED|BLOCKED|COMPLETED|CANCELLED
+status: RUNNING            # READY|PLANNING|PLANNED|RUNNING|GATE|PAUSED|BLOCKED|COMPLETED|CANCELLED
                            # INIT exists only inside the start command and is not persisted
 paused_from: null          # RUNNING|GATE|null — status before pause; applies only to PAUSED
 plan_version: 1
+planning_provider: builtin # resolved from dev-loop/config.yaml at cycle creation; immutable in the cycle
 working_branch: exec/<plan-id>
 base_branch: <branch at start>
 worktrees_root: <absolute path outside the repository>
@@ -160,6 +161,32 @@ Fill rules:
   history remains in log.md.
 - DONE tasks remain in `tasks` until the end of the cycle (needed for dependency
   checks).
+
+## 3a. Project configuration — `dev-loop/config.yaml`
+
+Location: `<repo-root>/dev-loop/config.yaml`. Git content: versioned, reviewed,
+migrated like any project file. The file is absent → all settings take the defaults
+recorded in the Skill files.
+
+Ownership: the `dev-loop` Skill owns the file's meaning; this document owns the
+format. The planning provider registry and contracts are owned by `providers/index.md`.
+
+```yaml
+planning:
+  provider: builtin        # builtin | openspec; registry: providers/index.md
+providers:                 # optional; only settings absent from the provider's own tooling
+  openspec:
+    version: ~2.0          # openspec CLI pin
+```
+
+Precedence: defaults of the Skill files → `dev-loop/config.yaml` → per-cycle
+`state.yaml`. At cycle creation the resolved `planning_provider` is fixed in
+`state.yaml` and is immutable within the cycle: a config change applies to new
+cycles only.
+
+Boundaries: `dev-loop/` holds configuration only; runtime state lives in
+`.execution/`. The settings of a provider's own tooling (for example
+`openspec/config.yaml`) are owned by that tooling and are not duplicated here.
 
 ## 4. log.md format
 
@@ -220,6 +247,10 @@ Every state mutation — strictly by steps, without exceptions:
 The order is mandatory: log first, state second. The log entry contains everything
 needed to rebuild state.
 
+Recovery from `PLANNED` is trivial: no task branches or worktrees exist yet; the
+integrity check reduces to comparing `state.yaml` with `log.md` and verifying
+`plan.md` is present.
+
 ## 6. Recovery
 
 1. Read `state.yaml`, `log.md`.
@@ -260,7 +291,7 @@ needed to rebuild state.
 A registry of all cycles: `<plan-id> | status | working branch | created | completed`.
 Orchestrator updates it on creation, cycle status change, and completion.
 Used by commands to find the active cycle (at most one cycle is RUNNING at a time —
-`commands.md`, `/dev-loop exec` step 1).
+`commands/index.md`, `/dev-loop exec` step 1).
 
 ## 8a. loop-log.md
 

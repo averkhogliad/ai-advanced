@@ -50,7 +50,7 @@ Plan of each such stage → explicit user confirmation → execution. One "yes" 
 does not cover running. Violation is a critical error.
 
 ## Boundaries
-- One Skill for backend and frontend at the first stage. Technical specifics come from
+- One Skill for backend, frontend, and ai at the first stage. Technical specifics come from
   project Rules.
 - Does not write production code. Test code — on request and via `confirmation.md`.
 - A test is an executable fixation of behavior. A test changes only when the contract is

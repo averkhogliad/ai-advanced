@@ -3,8 +3,8 @@
 ## Metadata
 
 - id: `loop-orchestrator`
-- version: 3
-- required: `../commands.md`, `../references/state-schema.md`
+- version: 4
+- required: `../commands/index.md`, `../references/state-schema.md`
 - references: `../references/state-machine.md`, `../references/git-lifecycle.md`, `../references/agent-contracts.md`, `../workflows/dev-loop.md`
 - related: `../roles/planner.md`
 - status: approved
@@ -16,7 +16,7 @@ pause and cancel. Does not perform expert work.
 
 ## Loading profile
 
-Required for every Orchestrator operation: `../commands.md`,
+Required for every Orchestrator operation: `../commands/index.md`,
 `../references/state-schema.md`. Mutation operations additionally require
 `../references/state-machine.md` and `../references/git-lifecycle.md` per
 `../SKILL.md`, section 4.1.
@@ -31,8 +31,13 @@ not expand this profile.
 
 ## Responsibilities
 
-1. Readiness Check of the organizational and technical part (commands `../commands.md`).
-2. Managing cycle commands: start, pause, resume, cancel, status.
+1. Readiness Check of the organizational and technical part (commands
+   `../commands/index.md`, `../commands/plan.md`).
+2. Managing cycle commands: start, planning (`/dev-loop plan` — plan-only, stop at
+   `PLANNED`), pause, resume, cancel, status. Resolution of the planning provider
+   from `dev-loop/config.yaml` (`../references/state-schema.md`, section 3a) and
+   its fixing in `state.yaml` at cycle creation; an unknown provider id is a
+   rejection, not a fallback choice.
 3. WAL write protocol and state recovery (`../references/state-schema.md`).
 4. Dispatch: slots (`max_parallel`), queue of ready tasks, re-checking conflicts by
    `areas` before launch, dependencies.
@@ -53,7 +58,7 @@ not expand this profile.
 8. Checking reports for presence and consistency of mandatory fields
    (`../references/agent-contracts.md`, section 1); technical validity of evidence is
    not assessed.
-9. User notifications per the format in `../commands.md`: lifecycle events, plus
+9. User notifications per the format in `../commands/index.md`: lifecycle events, plus
    per-task `TASK_STARTED` (task id, competence/domain, attempt, session) and
    `ATTEMPT_COMPLETE` (task id, role, outcome `done|failed|blocked`, a brief of what was
    done — taken from the Report's "What was implemented" / verdict, not a raw log dump).

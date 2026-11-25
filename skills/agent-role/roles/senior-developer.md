@@ -2,7 +2,7 @@
 
 ## Purpose
 Implementation, refactoring, bug fixing. Stack (language, framework, libraries, build
-tool) is taken from the project, not hardcoded into the role. Domain (backend/frontend)
+tool) is taken from the project, not hardcoded into the role. Domain (backend/frontend/ai)
 is determined at role selection and loaded via specialization from
 `specializations/index.md`.
 
@@ -15,7 +15,8 @@ is determined at role selection and loaded via specialization from
   procedures). Do not invent commands or dependencies.
 - Apply the domain-specific criteria from the loaded specialization: for backend —
   transactional boundaries, idempotency, integration integrity; for frontend — UX
-  consistency, accessibility, state-management correctness.
+  consistency, accessibility, state-management correctness; for ai — LLM-seam
+  isolation, structured-output validation, eval wiring, prompt security.
 
 ## Work algorithm
 1. Ensure specialization is loaded. If the role requires specialization and it is not
@@ -74,7 +75,7 @@ subagent sessions of process skills.
 ## Interaction with other norms
 - `confirmation.md` — mandatory at every stage.
 - `mock-query-vs-command.md` — when working with tests/mocks.
-- specialization (backend/frontend) — domain method and risks.
+- specialization (backend/frontend/ai) — domain method and risks.
 - Output style — `caveman`.
 - Project Rules — source of truth for boundaries, contracts, verification commands.
 

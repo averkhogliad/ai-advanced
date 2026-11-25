@@ -1,12 +1,12 @@
-# Loop command adapters
+# Loop command harness stubs
 
 Harness command registries do not scan the Skill directory, so the Dev Loop
-commands (`/dev-loop exec`, `/dev-loop status`, `/dev-loop pause`,
-`/dev-loop resume`, `/dev-loop cancel`)
+commands (`/dev-loop plan`, `/dev-loop exec`, `/dev-loop status`,
+`/dev-loop pause`, `/dev-loop resume`, `/dev-loop cancel`)
 need a thin registration per harness to be invocable from the composer. The stubs here
-are pointers only: command semantics remain canonical in `../commands.md`, and the
-invocation contract (commands may also arrive as plain message text, `/` optional) is
-`../SKILL.md`, section 2.1.
+are pointers only: command semantics remain canonical in `../commands/index.md`
+and `../commands/plan.md`, and the invocation contract (commands may also arrive
+as plain message text, `/` optional) is `../SKILL.md`, section 2.1.
 
 ## Layout
 

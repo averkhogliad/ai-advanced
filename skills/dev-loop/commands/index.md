@@ -3,11 +3,11 @@
 ## Metadata
 
 - id: `dev-loop-commands`
-- version: 2
+- version: 3
 - owner: Orchestrator
 - scope: behavior of cycle control commands and notification formats
-- required: `references/state-schema.md`
-- references: `references/state-machine.md`, `references/git-lifecycle.md`, `roles/orchestrator.md`, `workflows/dev-loop.md`
+- required: `../references/state-schema.md`
+- references: `../references/state-machine.md`, `../references/git-lifecycle.md`, `../roles/orchestrator.md`, `../workflows/dev-loop.md`, `plan.md`
 - related: none
 - status: approved
 
@@ -28,6 +28,8 @@
 5. Every transition is recorded by the WAL protocol (`state-schema.md`, section 5).
 6. Invocation contract — `SKILL.md`, section 2.1. This file defines command behavior,
    not the invocation path.
+7. The behavior of `/dev-loop plan` is owned by `plan.md`; this file does not
+   restate it.
 
 ## /dev-loop exec `<task-statement>`
 
@@ -39,15 +41,28 @@ step 2 is not performed.
 
 | # | Step | Actor | Outcome |
 |---|---|---|---|
-| 1 | Registry: does an active cycle exist? | Orchestrator | Yes → reject: plan_id + link to `/dev-loop status`. No → step 2 |
+| 1 | Registry: does an active cycle exist? No → step 2. A cycle in status PLANNED → continuation branch (below). Any other status → reject: plan_id + link to `/dev-loop status` | Orchestrator | — |
 | 2 | Organizational Readiness Check: repository accessible; git correct; working dir and branch determined; no uncommitted changes; `worktrees_root` available for worktree creation; `.execution/` writable | Orchestrator | Failure → report with the list of unresolved items; cycle is not created |
 | 3 | Substantive Readiness Check: goal, requirements, result, acceptance criteria, constraints, risks — complete and consistent | Planner | Material gaps → a list of clarifications to the user; cycle is not created |
 | 4 | Create `.execution/<plan-id>/` (state.yaml status READY, log.md, index.md entry), event READINESS_PASSED | Orchestrator | — |
 | 5 | Approval request: show the final task statement (goal, result, criteria, risks and mitigations), wait for explicit consent | Orchestrator | Refusal → delete the cycle structure, APPROVAL_DENIED notification. Cycle is not created |
 | 6 | Approval received → event APPROVAL, status PLANNING | Orchestrator | — |
-| 7 | Execution Plan into `plan.md` | Planner | Problem requiring the user → step 8; plan ready → step 9 |
+| 7 | Execution Plan into `plan.md` by the planning provider resolved from `dev-loop/config.yaml` (registry and contracts: `../providers/index.md`; the resolved provider is fixed in `state.yaml` as `planning_provider`) | Planner | Problem requiring the user → step 8; plan ready → step 9 |
 | 8 | Status BLOCKED, notification with the reason | Orchestrator | User decision → `/dev-loop resume` |
 | 9 | Create the working branch `exec/<plan-id>`; status RUNNING; PLAN_READY notification (plan, subtasks, dependencies, parallelization, number of coders) | Orchestrator | Then — Workflow `workflows/dev-loop.md` |
+
+Continuation branch (step 1: a cycle in status PLANNED, created by `/dev-loop plan`):
+
+1. The plan is already approved and present (`plan.md`, PLAN_READY sent); Approval is
+   not requested again.
+2. Create the working branch `exec/<plan-id>`; status PLANNED → RUNNING; PLAN_READY
+   is not repeated (informational event only).
+3. Then — Workflow `workflows/dev-loop.md`.
+
+## /dev-loop plan `<task-statement>`
+
+Planning only, without execution. The command behavior is owned by
+`plan.md`; loading per `SKILL.md`, section 4.1.
 
 ## /dev-loop status
 
@@ -96,7 +111,8 @@ Preconditions: status PAUSED or BLOCKED. Otherwise reject.
 Preconditions: cycle exists, status is not CANCELLED and not COMPLETED.
 
 1. Event CANCEL_REQUEST.
-2. Stop agents: as in `/dev-loop pause`, the same timeout.
+2. Stop agents: as in `/dev-loop pause`, the same timeout. From PLANNED there are no
+   agent sessions; only the cycle structure is removed.
 3. Do not start new Git operations; complete started ones.
 4. Preserve uncommitted changes: WIP commit into the task branch — by the coder on
    stop, otherwise by Orchestrator on cleanup. Do not lose uncommitted changes.

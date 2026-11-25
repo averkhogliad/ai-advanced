@@ -19,7 +19,7 @@ mandatory loading follows `../SKILL.md`, section 4.
 | Branch | Purpose | Creation |
 |---|---|---|
 | `base_branch` | The branch at cycle start; fixed in state.yaml | — |
-| `exec/<plan-id>` | The cycle's working branch; all integrations go here | Orchestrator at `PLANNING → RUNNING` from base |
+| `exec/<plan-id>` | The cycle's working branch; all integrations go here | Orchestrator at `PLANNING → RUNNING` from base (also the `PLANNED → RUNNING` continuation) |
 | `exec/<task-id>-r<N>` | Task branch of attempt N | Orchestrator at `READY → RUNNING` / `REWORK → RUNNING` from the current HEAD of the working branch |
 
 Rules:

@@ -6,7 +6,7 @@
 - version: 3
 - required: `../references/agent-contracts.md`, `../references/git-lifecycle.md`
 - references: none
-- related: `../references/state-machine.md`, `../references/state-schema.md`, `../commands.md`, `../roles/orchestrator.md`
+- related: `../references/state-machine.md`, `../references/state-schema.md`, `../commands/index.md`, `../roles/orchestrator.md`
 - status: approved
 
 ## Purpose
@@ -33,7 +33,7 @@ Conditional: `../references/state-schema.md` or `../references/state-machine.md`
 loaded only on an explicit task-specific need.
 
 Not loaded by default: `../references/state-schema.md`,
-`../references/state-machine.md`, `../commands.md`, `../roles/orchestrator.md`, and
+`../references/state-machine.md`, `../commands/index.md`, `../roles/orchestrator.md`, and
 Loop role contracts unrelated to implementation. Inline references do not expand this
 profile. A missing required document is an explicit failure, not a reason to
 reconstruct its contents from memory.

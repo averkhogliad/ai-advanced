@@ -45,8 +45,8 @@ The result is a pair:
 |---|---|---|
 | `system-analyst` | `none` | no |
 | `software-architect` | `none` | no |
-| `senior-developer` | `backend` or `frontend` | **yes** |
-| `qa-engineer` | `backend` or `frontend` | **yes** |
+| `senior-developer` | `backend`, `frontend`, or `ai` | **yes** |
+| `qa-engineer` | `backend`, `frontend`, or `ai` | **yes** |
 | `consultant` | `ai` | **yes** |
 
 For `senior-developer`, `qa-engineer`, and `consultant` specialization is mandatory. Without a loaded
@@ -116,9 +116,11 @@ hand:
 - backend — server logic, persistence, integrations, background processing, API
   contracts on the server.
 - frontend — client code, UI, interface state, API interaction from the client side.
-- ai — AI/LLM subject: models, agents, prompts, evals. Currently the consultation
-  domain of `consultant`; AI-related implementation routes by the primary change
-  area (backend/frontend).
+- ai — AI/LLM subject: models, agents, prompts, evals. Consultation stays with
+  `consultant` + specialization `ai`; implementation and testing of AI/LLM-specific
+  behavior route to `senior-developer` + specialization `ai` and `qa-engineer` +
+  specialization `ai`. AI-related tasks without LLM-specific behavior route by the
+  primary change area (backend/frontend).
 - If the task is both backend and frontend — pick the domain by the primary area of
   change. Note the adjacent part in the plan, but specialization is one.
 - If the domain cannot be determined reliably and it matters — ask for clarification.

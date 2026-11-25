@@ -7,8 +7,8 @@ and instruction files.
 |---|---|---|---|
 | `system-analyst` | no | — | `roles/system-analyst.md` |
 | `software-architect` | no | — | `roles/software-architect.md` |
-| `senior-developer` | yes | backend, frontend | `roles/senior-developer.md` |
-| `qa-engineer` | yes | backend, frontend | `roles/qa-engineer.md` |
+| `senior-developer` | yes | backend, frontend, ai | `roles/senior-developer.md` |
+| `qa-engineer` | yes | backend, frontend, ai | `roles/qa-engineer.md` |
 | `consultant` | yes | ai | `roles/consultant.md` |
 
 ## Rules for this index

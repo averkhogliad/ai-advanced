@@ -26,7 +26,7 @@ Conditional: `../references/git-lifecycle.md` section 4 for integration review, 
 sections 3–4 when commit scope must be checked. `../references/state-machine.md` only
 when routing semantics must be verified.
 
-Not loaded by default: `../references/state-schema.md`, `../commands.md`,
+Not loaded by default: `../references/state-schema.md`, `../commands/index.md`,
 `../roles/orchestrator.md`, and other Loop role contracts. Inline references do not
 expand this profile.
 

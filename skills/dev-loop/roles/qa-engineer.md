@@ -25,7 +25,7 @@ statement and plan.
 Conditional: none.
 
 Not loaded by default: `../references/state-schema.md`,
-`../references/state-machine.md`, `../commands.md`, `../roles/orchestrator.md`, and
+`../references/state-machine.md`, `../commands/index.md`, `../roles/orchestrator.md`, and
 other Loop role contracts. Inline references do not expand this profile.
 
 ## Responsibilities

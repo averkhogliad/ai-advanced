@@ -5,11 +5,11 @@
 - id: `dev-loop`
 - name: Dev Loop
 - purpose: managed execution of an approved task statement through specialized agents with verifiable results
-- version: 2
+- version: 3
 - scope: cycle execution from the RUNNING status to a terminal state
 - owner: Orchestrator
 - participants: Orchestrator, Planner, Coder, Reviewer, Integration Agent, QA Engineer, Gate Reviewer
-- required: `../commands.md`, `../references/state-schema.md`, `../references/state-machine.md`, `../references/agent-contracts.md`, `../references/git-lifecycle.md`
+- required: `../commands/index.md`, `../references/state-schema.md`, `../references/state-machine.md`, `../references/agent-contracts.md`, `../references/git-lifecycle.md`
 - references: `../roles/orchestrator.md`
 - related: none
 - loading: Orchestrator loads this Workflow at `PLANNING → RUNNING`; the role contract is informational here. Follow `../SKILL.md`, section 4.
@@ -17,7 +17,9 @@
 ## Preconditions
 
 Entry into the Workflow — a cycle in the RUNNING status, created by the `/dev-loop exec`
-command (`../commands.md`). Before the first dispatch step Orchestrator checks:
+command (`../commands/index.md`): the full pipeline, or the continuation branch from a
+cycle planned by `/dev-loop plan` (status PLANNED). Before the first dispatch step
+Orchestrator checks:
 
 | # | Condition | Check | On failure |
 |---|---|---|---|
@@ -46,7 +48,7 @@ A missing mandatory input → halt and escalate; filling gaps autonomously is pr
 | `state.yaml` | consistent with `log.md` | WAL check |
 | `log.md` | append-only, continuous event_id | `state-schema.md`, section 4 |
 | Reports | per `agent-contracts.md` | all mandatory fields |
-| User notifications | per `../commands.md` | every change requiring a decision is accompanied by Action required |
+| User notifications | per `../commands/index.md` | every change requiring a decision is accompanied by Action required |
 
 ## Execution Algorithm
 
@@ -230,5 +232,5 @@ General rules:
 2. Exceeding any cap is a terminal route, not "one more attempt".
 3. All errors are recorded by events in `log.md` with the actual causes.
 4. Control commands (`/dev-loop pause`, `/dev-loop resume`, `/dev-loop cancel`) act from any step;
-   their behavior is defined in `../commands.md` and is not overridden by this
+   their behavior is defined in `../commands/index.md` and is not overridden by this
    Workflow.

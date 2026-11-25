@@ -25,7 +25,7 @@ rule, Domain Profile, and the conflicting task's `task.md` and report sections.
 Conditional: `../references/state-machine.md` when the blocked route is checked;
 applicable project Rules and Specs for the conflicting areas.
 
-Not loaded by default: `../references/state-schema.md`, `../commands.md`,
+Not loaded by default: `../references/state-schema.md`, `../commands/index.md`,
 `../roles/orchestrator.md`, and other Loop role contracts. Inline references do not
 expand this profile.
 

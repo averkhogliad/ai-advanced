@@ -24,7 +24,9 @@ vocabulary and its binding live there.
 Single source rules — no duplication:
 
 - Process algorithm: `workflows/dev-loop.md`
-- Commands and user notifications: `commands.md`
+- Commands and user notifications: `commands/index.md`
+- The planning-only command `/dev-loop plan`: `commands/plan.md`
+- Planning provider registry: `providers/index.md`
 - Process role contracts: `roles/`
 - State, storage, WAL protocol: `references/state-schema.md`
 - States and transitions: `references/state-machine.md`
@@ -37,8 +39,9 @@ duplication as a defect of this Skill.
 ## 2. When to load
 
 Load this document when the user invokes a Dev Loop command
-(`/dev-loop exec`, `/dev-loop status`, `/dev-loop pause`, `/dev-loop resume`,
-`/dev-loop cancel`) or when an active Dev Loop session requires Orchestrator behavior.
+(`/dev-loop plan`, `/dev-loop exec`, `/dev-loop status`, `/dev-loop pause`,
+`/dev-loop resume`, `/dev-loop cancel`) or when an active Dev Loop session requires
+Orchestrator behavior.
 
 ### 2.1 Invocation contract
 
@@ -46,14 +49,15 @@ A Dev Loop command reaches the model as message text. The contract is
 harness-independent:
 
 1. A command of the `dev-loop` namespace is named by two tokens: the literal
-   `dev-loop` and one subcommand of `exec`, `status`, `pause`, `resume`, `cancel`
-   from `commands.md`. For `exec` the subcommand token is optional: the bare
-   `dev-loop` with the remainder text is the `exec` form. The remaining text after
-   the resolved tokens is that command's argument.
+   `dev-loop` and one subcommand of `plan`, `exec`, `status`, `pause`, `resume`,
+   `cancel` from `commands/index.md` (`plan` — `commands/plan.md`). For `exec` the
+   subcommand token is optional: the bare `dev-loop` with the remainder text is the
+   `exec` form. The remaining text after the resolved tokens is that command's
+   argument.
 2. The leading `/` is decoration. A harness registry may expand it through an adapter
-   (`adapters/` in this Skill directory); a raw slash token pair and the bare name
+   (`harnesses/` in this Skill directory); a raw slash token pair and the bare name
    must resolve to the same command.
-3. Registration is never a precondition of Dev Loop operation — adapters are a
+3. Registration is never a precondition of Dev Loop operation — the harness stubs are a
    distribution convenience. If a harness rejects the slash form, the bare-name form
    is canonical.
 
@@ -96,11 +100,12 @@ profile. It does not recursively load documents found through `references:` or
 
 | Operation | Required | Conditional | Not loaded by default |
 |---|---|---|---|
-| `/dev-loop exec` | `commands.md`, `roles/orchestrator.md`, `references/state-schema.md`, `references/state-machine.md`, `references/git-lifecycle.md` | `workflows/dev-loop.md` from `PLANNING → RUNNING`; `references/agent-contracts.md` when report handling starts | Role contracts other than Orchestrator; professional competence content; application source |
-| `/dev-loop status` | `commands.md`, `roles/orchestrator.md`, `references/state-schema.md` | `references/state-machine.md` when interpreting a transition; `references/git-lifecycle.md` when Git detail is needed | `references/agent-contracts.md` unless report fields must be interpreted |
-| `/dev-loop pause` | `commands.md`, `roles/orchestrator.md`, `references/state-schema.md`, `references/state-machine.md`, `references/git-lifecycle.md` | none | Other role contracts; professional competence content |
-| `/dev-loop resume` | `commands.md`, `roles/orchestrator.md`, `references/state-schema.md`, `references/state-machine.md`, `references/agent-contracts.md` | `references/git-lifecycle.md` when a Git-state check is needed | Other role contracts; professional competence content |
-| `/dev-loop cancel` | `commands.md`, `roles/orchestrator.md`, `references/state-schema.md`, `references/git-lifecycle.md` | `references/state-machine.md` when a transition is interpreted | Other role contracts; professional competence content |
+| `/dev-loop plan` | `commands/plan.md`, `roles/orchestrator.md`, `references/state-schema.md`, `references/state-machine.md`, `providers/index.md`, the resolved provider file from `providers/` | `references/agent-contracts.md` when report handling starts; `roles/planner.md` when the Planner session is launched | `commands/index.md` beyond the notification formats; `references/git-lifecycle.md`; role contracts other than Orchestrator/Planner; professional competence content; application source |
+| `/dev-loop exec` | `commands/index.md`, `roles/orchestrator.md`, `references/state-schema.md`, `references/state-machine.md`, `references/git-lifecycle.md` | `workflows/dev-loop.md` from `PLANNING → RUNNING` (also via the `PLANNED` continuation branch); `references/agent-contracts.md` when report handling starts; `providers/index.md` and the resolved provider file when the `PLANNING` stage runs inside `exec` | Role contracts other than Orchestrator; professional competence content; application source |
+| `/dev-loop status` | `commands/index.md`, `roles/orchestrator.md`, `references/state-schema.md` | `references/state-machine.md` when interpreting a transition; `references/git-lifecycle.md` when Git detail is needed | `references/agent-contracts.md` unless report fields must be interpreted |
+| `/dev-loop pause` | `commands/index.md`, `roles/orchestrator.md`, `references/state-schema.md`, `references/state-machine.md`, `references/git-lifecycle.md` | none | Other role contracts; professional competence content |
+| `/dev-loop resume` | `commands/index.md`, `roles/orchestrator.md`, `references/state-schema.md`, `references/state-machine.md`, `references/agent-contracts.md` | `references/git-lifecycle.md` when a Git-state check is needed | Other role contracts; professional competence content |
+| `/dev-loop cancel` | `commands/index.md`, `roles/orchestrator.md`, `references/state-schema.md`, `references/git-lifecycle.md` | `references/state-machine.md` when a transition is interpreted | Other role contracts; professional competence content |
 | RUNNING dispatch | `workflows/dev-loop.md`, `roles/orchestrator.md`, `references/state-schema.md`, `references/state-machine.md`, `references/git-lifecycle.md`, `references/agent-contracts.md` | none | Role contracts other than Orchestrator; professional competence content; application source |
 | Final Gate | `workflows/dev-loop.md`, `roles/orchestrator.md`, `references/state-schema.md`, `references/state-machine.md`, `references/agent-contracts.md` | `references/git-lifecycle.md` when a commit or branch fact is verified | Role contracts other than Orchestrator; professional competence content; application source |
 | Report handling | `references/agent-contracts.md` | none | Role contracts, state files, workflow |
@@ -109,18 +114,18 @@ profile. It does not recursively load documents found through `references:` or
 
 | Role or operation | Required | Conditional | Not loaded by default |
 |---|---|---|---|
-| Coder | `roles/coder.md`, the session role-routing rule (competence for the task's domain, resolved per the rule's loading procedure), Domain Profile, project Rules and Specs, `references/agent-contracts.md` sections 1, 3, 4, 11, `references/git-lifecycle.md` sections 1–3, `task.md` | `references/state-schema.md` or `references/state-machine.md` only on an explicit task-specific need | `references/state-schema.md`, `references/state-machine.md`, `commands.md`, `roles/orchestrator.md`, other Loop role contracts |
-| Planner | `roles/planner.md`, `references/state-schema.md`, `references/state-machine.md`, `references/agent-contracts.md`, project context, Rules and Specs | `references/git-lifecycle.md` for integration triage; a consulted competence per the session role-routing rule when needed | `commands.md`, `roles/orchestrator.md`, Coder/Reviewer/QA contracts |
-| Reviewer: task review | `roles/reviewer.md`, the session role-routing rule (development competence of the reviewed domain), Domain Profile, project Rules, `references/agent-contracts.md` sections 1, 2, 3, 5, 11 | `references/git-lifecycle.md` sections 3–4 only when reviewing integration; `references/state-machine.md` only when routing semantics must be checked | `references/state-schema.md`, `commands.md`, `roles/orchestrator.md`, other Loop role contracts |
-| Reviewer: integration review | `roles/reviewer.md`, `references/agent-contracts.md` sections 1, 3, 8, 11, `references/git-lifecycle.md` section 4, the session role-routing rule (development competence of the conflicting areas' domain), Domain Profile | `references/state-machine.md` when the rework route is checked | `references/state-schema.md`, `commands.md`, `roles/orchestrator.md` |
-| Reviewer: final Gate | `roles/reviewer.md`, `references/agent-contracts.md` sections 1, 2, 3, 7, 11, task statement and plan, project context | `references/git-lifecycle.md` when commit facts are verified | `references/state-schema.md`, `commands.md`, `roles/orchestrator.md` |
-| QA: final Gate | `roles/qa-engineer.md`, the session role-routing rule (testing competence of the plan's domains), Domain Profile, project Rules and Specs, `references/agent-contracts.md` sections 1, 2, 3, 6, 11 | none | `references/state-schema.md`, `references/state-machine.md`, `commands.md`, `roles/orchestrator.md`, other Loop role contracts |
-| Integration Agent | `roles/integration-agent.md`, `references/agent-contracts.md` sections 1, 3, 8, 11, `references/git-lifecycle.md` sections 1, 4, 7, the session role-routing rule (development competence of the conflicting areas' domain), Domain Profile | `references/state-machine.md` when the blocked route is checked | `references/state-schema.md`, `commands.md`, `roles/orchestrator.md`, other Loop role contracts |
+| Coder | `roles/coder.md`, the session role-routing rule (competence for the task's domain, resolved per the rule's loading procedure), Domain Profile, project Rules and Specs, `references/agent-contracts.md` sections 1, 3, 4, 11, `references/git-lifecycle.md` sections 1–3, `task.md` | `references/state-schema.md` or `references/state-machine.md` only on an explicit task-specific need | `references/state-schema.md`, `references/state-machine.md`, `commands/index.md`, `roles/orchestrator.md`, other Loop role contracts |
+| Planner | `roles/planner.md`, `references/state-schema.md`, `references/state-machine.md`, `references/agent-contracts.md`, the resolved provider file from `providers/` (per `providers/index.md`; for `builtin` — the provider contract), project context, Rules and Specs | `references/git-lifecycle.md` for integration triage; a consulted competence per the session role-routing rule when needed | `commands/index.md`, `roles/orchestrator.md`, Coder/Reviewer/QA contracts |
+| Reviewer: task review | `roles/reviewer.md`, the session role-routing rule (development competence of the reviewed domain), Domain Profile, project Rules, `references/agent-contracts.md` sections 1, 2, 3, 5, 11 | `references/git-lifecycle.md` sections 3–4 only when reviewing integration; `references/state-machine.md` only when routing semantics must be checked | `references/state-schema.md`, `commands/index.md`, `roles/orchestrator.md`, other Loop role contracts |
+| Reviewer: integration review | `roles/reviewer.md`, `references/agent-contracts.md` sections 1, 3, 8, 11, `references/git-lifecycle.md` section 4, the session role-routing rule (development competence of the conflicting areas' domain), Domain Profile | `references/state-machine.md` when the rework route is checked | `references/state-schema.md`, `commands/index.md`, `roles/orchestrator.md` |
+| Reviewer: final Gate | `roles/reviewer.md`, `references/agent-contracts.md` sections 1, 2, 3, 7, 11, task statement and plan, project context | `references/git-lifecycle.md` when commit facts are verified | `references/state-schema.md`, `commands/index.md`, `roles/orchestrator.md` |
+| QA: final Gate | `roles/qa-engineer.md`, the session role-routing rule (testing competence of the plan's domains), Domain Profile, project Rules and Specs, `references/agent-contracts.md` sections 1, 2, 3, 6, 11 | none | `references/state-schema.md`, `references/state-machine.md`, `commands/index.md`, `roles/orchestrator.md`, other Loop role contracts |
+| Integration Agent | `roles/integration-agent.md`, `references/agent-contracts.md` sections 1, 3, 8, 11, `references/git-lifecycle.md` sections 1, 4, 7, the session role-routing rule (development competence of the conflicting areas' domain), Domain Profile | `references/state-machine.md` when the blocked route is checked | `references/state-schema.md`, `commands/index.md`, `roles/orchestrator.md`, other Loop role contracts |
 
 ### 4.3 Loading rules
 
 1. Orchestrator loads only the references needed for the current command or workflow
-   step. It does not load every reference named in `commands.md`.
+   step. It does not load every reference named in `commands/index.md`.
 2. A subagent receives only the instructions required for its assigned role and task.
    The parent session does not pass its own context.
 3. Subagent role files are loaded in their own independent sessions, not in the
@@ -140,7 +145,10 @@ profile. It does not recursively load documents found through `references:` or
 | `references/state-schema.md` | Runtime state structure and field semantics |
 | `references/state-machine.md` | State transitions, guards, and transition conditions |
 | `references/git-lifecycle.md` | Git branches, worktrees, commits, integration, cleanup |
-| `commands.md` | Cycle control commands and notification formats |
+| `commands/index.md` | Cycle control commands and notification formats |
+| `commands/plan.md` | The planning-only command `/dev-loop plan` |
+| `providers/index.md` | Planning provider registry and resolution rules |
+| `providers/<id>.md` | The planning provider contract of `<id>` |
 | `roles/*.md` | Process duties, authority, and prohibitions of each Loop role |
 
 Rules:
@@ -180,7 +188,11 @@ uses no professional competence.
 ## 9. Confirmation protocol inside the Loop
 
 The start Approval covers all work inside the Loop: mutations within the task branch,
-own worktree, and checks of the assigned task. Inside the Loop, step-by-step user
+own worktree, and checks of the assigned task. For a cycle started by
+`/dev-loop plan`, the same Approval also covers the cycle's files under
+`.execution/` and the planning provider's artifacts in the project (per the
+provider contract, for example the openspec change directory) — they are planning
+output, not scope expansion. Inside the Loop, step-by-step user
 confirmations are replaced by the boundaries defined in `roles/coder.md`
 ("Confirmation protocol inside the Loop") and enforced by the cycle mechanics: tests,
 independent review, integration review, final gate.

@@ -3,11 +3,11 @@
 ## Metadata
 
 - id: `dev-loop-agent-contracts`
-- version: 3
+- version: 4
 - owner: Orchestrator
 - scope: input and output data formats of Dev Loop participants
 - required: none
-- references: `state-schema.md`, `state-machine.md`, `git-lifecycle.md`, `../commands.md`
+- references: `state-schema.md`, `state-machine.md`, `git-lifecycle.md`, `../commands/index.md`
 - related: none
 - status: approved
 
@@ -88,6 +88,7 @@ A new agent session does not rely on other sessions' history. Input per role:
 | Coder | `task.md`; Report sections of the latest `coder-rN.md` and `reviewer-rN.md`; `reset-rN.md` if present; the full `coder-rN.md` of the current attempt on resume of an interrupted attempt |
 | Reviewer | `task.md`; the attempt's commits (from the Coder's Report); the Report section of the current attempt's `coder-rN.md` |
 | Integration Agent | `task.md`; Report sections of both sides; diffs of the conflicting branches; `integration.md` on re-entry |
+| Planner (PLANNING) | the approved task statement; the resolved provider contract (`providers/index.md`); the provider's artifacts already produced, on re-entry |
 | Planner (Strategy Reset) | `task.md`; compressed summaries of all attempts; Reviewer remarks; test results; Reset history |
 | QA, Gate Reviewer | the task statement (the `plan.md` statement section); `plan.md`; all tasks' `integration.md`; own reports of previous rounds |
 

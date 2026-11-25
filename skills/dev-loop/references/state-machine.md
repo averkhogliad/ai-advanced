@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `dev-loop-state-machine`
-- version: 2
+- version: 3
 - owner: Orchestrator
 - scope: states and transitions of the Dev Loop cycle and tasks; rules for counters and blockers
 - required: none
@@ -21,6 +21,7 @@ mandatory loading follows `../SKILL.md`, section 4.
 | `INIT` | Working status inside the start command: Readiness Checks are running. The instance is not persisted |
 | `READY` | Checks passed, cycle structure created, awaiting Approval |
 | `PLANNING` | Approval received, Planner is preparing the Execution Plan |
+| `PLANNED` | `plan.md` ready, PLAN_READY sent; awaiting `/dev-loop exec`. No Git resources besides the repository; no agent sessions |
 | `RUNNING` | Task execution |
 | `GATE` | Final Integration Quality Gate |
 | `PAUSED` | Stopped by a user command |
@@ -31,6 +32,9 @@ mandatory loading follows `../SKILL.md`, section 4.
 A failed `INIT` does not create a cycle: the instance is not saved, a report on the
 cause is given to the user.
 A separate WAITING state is not introduced: the absence of executable tasks is `BLOCKED`.
+`PAUSED` is not reachable from `PLANNED`: there are no active agent sessions to stop;
+from `PLANNED` the user commands are `/dev-loop exec` (continuation), `/dev-loop
+status`, `/dev-loop cancel`.
 
 ## 2. Cycle transitions
 
@@ -39,6 +43,10 @@ A separate WAITING state is not introduced: the absence of executable tasks is `
 | `INIT → READY` | both Readiness Checks passed; the fact is fixed by the READINESS_PASSED event when the cycle structure is created |
 | `READY → PLANNING` | Approval received, the fact recorded in log |
 | `PLANNING → RUNNING` | Execution Plan created, user informed (PLAN_READY notification) |
+| `PLANNING → PLANNED` | `/dev-loop plan` only: plan created, PLAN_READY sent (`../commands/plan.md`) |
+| `PLANNED → RUNNING` | `/dev-loop exec` continuation branch; no repeated Approval (`commands/index.md`) |
+| `PLANNED → BLOCKED` | provider gate exhausted (2 attempts) or a planning problem requiring a user decision |
+| `PLANNED → CANCELLED` | allowed: `/dev-loop cancel`; no agent sessions, only the cycle structure is removed |
 | `PLANNING → BLOCKED` | Planner found a problem requiring a user decision |
 | `RUNNING → GATE` | all tasks have status DONE |
 | `RUNNING → BLOCKED` | no executable tasks: all incomplete tasks are BLOCKED |
@@ -165,7 +173,8 @@ Planner via a Strategy Reset report with a verdict of futility.
 ### 7.2 Loop-level
 
 - Conditions: all incomplete tasks are BLOCKED, or a cycle-level blocker (repository
-  unavailable, environment broken).
+  unavailable, environment broken; from `PLANNED` — the planning provider gate
+  exhausted, categories per `commands/plan.md`).
 - Semantics: halted, requires an external decision. It is not PAUSED.
 - Not set artificially when executable work is available.
 - Clearing: `/dev-loop resume` after blockers are cleared; all active blockers in

@@ -3,10 +3,10 @@
 ## Metadata
 
 - id: `loop-planner`
-- version: 4
+- version: 5
 - required: `../references/state-schema.md`, `../references/state-machine.md`, `../references/agent-contracts.md`
-- references: `../references/git-lifecycle.md`
-- related: `../commands.md`, `../roles/orchestrator.md`
+- references: `../references/git-lifecycle.md`, `../providers/index.md`
+- related: `../commands/index.md`, `../roles/orchestrator.md`
 - status: approved
 
 ## Purpose
@@ -17,14 +17,16 @@ problems, Strategy Reset, follow-up tasks.
 ## Loading profile
 
 Required: this Planner role contract, `../references/state-schema.md`,
-`../references/state-machine.md`, `../references/agent-contracts.md`, the task
-statement, the approved plan context, and applicable project Rules and Specs.
+`../references/state-machine.md`, `../references/agent-contracts.md`, the resolved
+provider contract from `../providers/` (registry: `../providers/index.md`; for
+`builtin` — `../providers/builtin.md`), the task statement, the approved plan
+context, and applicable project Rules and Specs.
 
 Conditional: `../references/git-lifecycle.md` for integration-failure triage;
 requirements-analysis or architecture competence per the session role-routing rule,
 only when consulted on a specific question.
 
-Not loaded by default: `../commands.md`, `../roles/orchestrator.md`, and other Loop
+Not loaded by default: `../commands/index.md`, `../roles/orchestrator.md`, and other Loop
 role contracts. Inline references do not expand this profile.
 
 ## Responsibilities
@@ -38,7 +40,12 @@ role contracts. Inline references do not expand this profile.
 
 ### After Approval (PLANNING)
 
-1. Analyze the project context.
+1. Analyze the project context. Produce the plan through the planning provider fixed
+   in `state.yaml` (`planning_provider`), strictly per the provider's contract
+   (`../providers/index.md`): for `builtin` — direct authoring; for `openspec` —
+   change artifacts, the blocking validate gate, then compilation into `plan.md`.
+   The provider's artifacts are the source; `plan.md` is the Loop's projection of
+   them.
 2. Decompose into atomic tasks: ID, requirement, expected result, acceptance criteria,
    dependencies, `areas`, complexity estimate, executor specialization. A task is
    defined by the observable change it produces, not by the volume of work.
@@ -73,9 +80,11 @@ reports (follow-up).
 
 ## Output
 
-`plan.md`, `plan-history/vN.md` (via Orchestrator), `reset-rN.md`, follow-up tasks as
-part of the plan. Per session, also `planner-s<seq>.progress.md` and
-`planner-s<seq>.state.yaml` under `execution_dir` (`agent-contracts.md`, section 11).
+`plan.md`; the planning provider's artifacts when its contract defines them (for
+example, the openspec change directory); `plan-history/vN.md` (via Orchestrator),
+`reset-rN.md`, follow-up tasks as part of the plan. Per session, also
+`planner-s<seq>.progress.md` and `planner-s<seq>.state.yaml` under `execution_dir`
+(`agent-contracts.md`, section 11).
 
 ## Authority
 
