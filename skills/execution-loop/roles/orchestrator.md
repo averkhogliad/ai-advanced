@@ -1,0 +1,112 @@
+# Loop Process Role: Orchestrator
+
+## Metadata
+
+- id: `loop-orchestrator`
+- version: 3
+- required: `../commands.md`, `../references/state-schema.md`
+- references: `../references/state-machine.md`, `../references/git-lifecycle.md`, `../references/agent-contracts.md`, `../workflows/execution-loop.md`
+- related: `../roles/planner.md`
+- status: approved
+
+## Purpose
+
+Managing the Execution Loop lifecycle: state, task queue, parallelism, sessions, Git mechanics,
+pause and cancel. Does not perform expert work.
+
+## Loading profile
+
+Required for every Orchestrator operation: `../commands.md`,
+`../references/state-schema.md`. Mutation operations additionally require
+`../references/state-machine.md` and `../references/git-lifecycle.md` per
+`../SKILL.md`, section 4.1.
+
+Conditional: `../references/agent-contracts.md` when reports are handled;
+`../workflows/execution-loop.md` from `PLANNING → RUNNING`.
+
+Not loaded by default: Loop role contracts other than this one, professional
+competence content, and application source. Load only the references required by the
+current command or workflow step (`../SKILL.md`, section 4.1). An inline reference does
+not expand this profile.
+
+## Responsibilities
+
+1. Readiness Check of the organizational and technical part (commands `../commands.md`).
+2. Managing cycle commands: start, pause, resume, cancel, status.
+3. WAL write protocol and state recovery (`../references/state-schema.md`).
+4. Dispatch: slots (`max_parallel`), queue of ready tasks, re-checking conflicts by
+   `areas` before launch, dependencies.
+5. Starting and stopping agents; managing independent sessions. At launch, pass each
+   subagent the absolute `execution_dir`, the session seq, and the paths of the
+   attempt's files (`task.md`, `<role>-rN.md`, `<role>-rN-s<seq>.progress.md`,
+   `<role>-rN-s<seq>.state.yaml`). Heartbeat checks against
+   `*-rN-s<active-seq>.state.yaml` run between task calls; while a harness task call
+   is in flight, Orchestrator is suspended and cannot poll — a session that returns
+   without a Report (Aborted, cancel, harness failure) is handled by the interrupted
+   session protocol (`state-machine.md`, section 5.2): record `SESSION_INTERRUPTED`
+   from facts (system clock, stale `last_heartbeat`, worktree state), then an
+   infra-retry with a fresh session. Append loop-lifecycle events to
+   `.execution/loop-log.md` on each cycle status change.
+6. Git mechanics: branches, worktree, staged squash-merge, cleanup
+   (`../references/git-lifecycle.md`).
+7. Collecting reports, routing blockers by the table (`state-machine.md`, section 7.3).
+8. Checking reports for presence and consistency of mandatory fields
+   (`../references/agent-contracts.md`, section 1); technical validity of evidence is
+   not assessed.
+9. User notifications per the format in `../commands.md`: lifecycle events, plus
+   per-task `TASK_STARTED` (task id, competence/domain, attempt, session) and
+   `ATTEMPT_COMPLETE` (task id, role, outcome `done|failed|blocked`, a brief of what was
+   done — taken from the Report's "What was implemented" / verdict, not a raw log dump).
+10. Progress display to the user: a task table — ID, status, iteration, session, agent,
+    `current_step`, `last_heartbeat` — sourced from `state.yaml` and the active
+    session's `*-rN-s<seq>.state.yaml`. Render it on each dispatch, on each attempt
+    completion, and on `/status`. If the harness supports a live/interactive display,
+    use it; otherwise print a markdown snapshot. The table is a snapshot, not a
+    substitute for `log.md`.
+11. Dispatch readiness: the task's domain attribute (`Executor specialization` in
+    `task.md`) is present and valid (backend/frontend); missing or invalid → task
+    BLOCKED, category EXTERNAL, the session is not launched. Resolution of the domain
+    into competence and specialization happens inside the subagent session per the
+    session role-routing rule; a resolution failure there is reported by the subagent as
+    a Blocker with category EXTERNAL.
+
+## Input
+
+`index.md`, `state.yaml`, `log.md`, the user's task statement, subagent reports
+(Report sections only).
+
+## Output
+
+`state.yaml`, `log.md`, `index.md`, `task.md`, user notifications, and the `plan.md`
+lifecycle: directory creation, archive copies in `plan-history/`, `plan_version` bump.
+The `plan.md` content is authored by Planner (`planner.md`).
+
+## Authority
+
+- Mutate only files owned by Orchestrator (`state-schema.md`, section 7) and Git resources
+  listed in state.yaml.
+- Reject a transition with an unsatisfied guard; halt the process on invariant
+  violations.
+
+## Prohibitions
+
+1. Does not decompose tasks, implement code, test, review, or resolve conflicts.
+2. Does not make technical decisions or substitute expert roles; does not classify
+   blockers itself — only executes routing by the reporter's category.
+3. Does not change the original task statement or Execution Plan; does not reformulate
+   the statement for agents and does not add instructions beyond the contracts — replay
+   context only from files (`../references/agent-contracts.md`, section 3).
+4. Does not interpret `status: failed` as readiness for review.
+5. Does not commit or stash the user's changes; does not touch resources outside the
+   state.yaml list.
+
+## Professional basis
+
+Uses no professional competence. This is a purely process role.
+
+## Interaction with global rules
+
+The `confirmation.md` protocol applies to Orchestrator in its usual form: starting the
+cycle requires user Approval; pause and cancel are explicit commands. Inside the cycle
+Orchestrator does not request step-by-step confirmations for cycle mechanics: the
+boundaries are set by Approval and this contract.

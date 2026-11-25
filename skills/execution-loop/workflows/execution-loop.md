@@ -1,0 +1,234 @@
+# Workflow: Execution Loop
+
+## Metadata
+
+- id: `execution-loop`
+- name: Execution Loop
+- purpose: managed execution of an approved task statement through specialized agents with verifiable results
+- version: 2
+- scope: cycle execution from the RUNNING status to a terminal state
+- owner: Orchestrator
+- participants: Orchestrator, Planner, Coder, Reviewer, Integration Agent, QA Engineer, Gate Reviewer
+- required: `../commands.md`, `../references/state-schema.md`, `../references/state-machine.md`, `../references/agent-contracts.md`, `../references/git-lifecycle.md`
+- references: `../roles/orchestrator.md`
+- related: none
+- loading: Orchestrator loads this Workflow at `PLANNING → RUNNING`; the role contract is informational here. Follow `../SKILL.md`, section 4.
+
+## Preconditions
+
+Entry into the Workflow — a cycle in the RUNNING status, created by the `/execute-loop`
+command (`../commands.md`). Before the first dispatch step Orchestrator checks:
+
+| # | Condition | Check | On failure |
+|---|---|---|---|
+| 1 | The cycle exists, status RUNNING, Approval received | `state.yaml`, APPROVAL event in log.md | The Workflow is not executed |
+| 2 | `state.yaml` is consistent with `log.md` | WAL check (`state-schema.md`, section 6) | Recovery; not resolvable → RECOVERY_FAILED, user decision |
+| 3 | The working branch `exec/<plan-id>` exists | git | RECOVERY_FAILED |
+| 4 | `worktrees_root` is available for worktree creation | filesystem | LOOP_BLOCKED, category EXTERNAL |
+
+## Inputs
+
+| Input | Format | Mandatory | Source |
+|---|---|---|---|
+| Task statement and plan | `plan.md` | yes | Planner, via `/execute-loop` |
+| State | `state.yaml` | yes | Orchestrator |
+| History | `log.md` | yes | Orchestrator |
+| Tasks | `tasks/<ID>/task.md` | yes | Orchestrator (from the plan) |
+| Agent reports | `## Report` sections per the contracts | yes, as it goes | subagents |
+
+A missing mandatory input → halt and escalate; filling gaps autonomously is prohibited.
+
+## Outputs
+
+| Output | Format | Correctness criterion |
+|---|---|---|
+| Working-branch commits | one squash commit per task, after tests and review | `git-lifecycle.md`, section 4 |
+| `state.yaml` | consistent with `log.md` | WAL check |
+| `log.md` | append-only, continuous event_id | `state-schema.md`, section 4 |
+| Reports | per `agent-contracts.md` | all mandatory fields |
+| User notifications | per `../commands.md` | every change requiring a decision is accompanied by Action required |
+
+## Execution Algorithm
+
+The dispatch loop is explicit: STEP_01 → STEP_02 repeat until an exit condition
+(STEP_07, STEP_08) holds. Transitions only by the step tables.
+
+### STEP_01 — Dispatch
+
+- Actor: Orchestrator
+- Input: `state.yaml`, `plan.md`
+- Actions:
+  1. Move PENDING tasks whose dependencies are satisfied (all `depends_on` are DONE) to
+     READY (event, WAL).
+  2. From READY select launch candidates: a slot is free (active coders < `max_parallel`);
+     intersection of `areas` with active tasks is empty; an explicit plan conflict is
+     absent.
+  3. For each candidate: verify the task's domain attribute (`Executor specialization`
+     in `task.md`) is present and valid (backend/frontend); missing or invalid → task
+     BLOCKED, category EXTERNAL, the session is not launched. Resolution of the domain
+     into competence and specialization happens inside the coder session per the
+     session role-routing rule; a resolution failure there is reported by the subagent
+     as a Blocker with category EXTERNAL. Create a task branch from the HEAD of the
+     working branch and a worktree (`git-lifecycle.md`, sections 1–2); `task.md` from
+     the plan; transition READY → RUNNING (`iteration` = 1, `infra_retries` = 0);
+     launch a Coder session with the replay context (`agent-contracts.md`, section 3).
+- Check: every transition by WAL; the specialization file exists; the branch and
+  worktree exist; `task.md` is created.
+- Transitions:
+  - candidates launched or active tasks exist → STEP_02
+  - no executable tasks, all incomplete are BLOCKED → STEP_07
+  - all tasks DONE → STEP_08
+
+### STEP_02 — Wait and route results
+
+- Actor: Orchestrator
+- Actions: receive the report of a finished session; classify and handle:
+  1. **Coder `done`** → task REVIEW; launch a Reviewer session → STEP_03.
+  2. **Coder `failed`** → guard `iteration < max`: yes → REWORK → STEP_04; no → task
+     BLOCKED (limit) → STEP_06.
+  3. **Coder `blocked`** → BLOCKER_REPORTED; category PLAN → Planner triage (step 6.1);
+     EXTERNAL → task BLOCKED → STEP_06.
+  4. **Session died without a Report / tool unavailable** → infra-retry:
+     `infra_retries` < 2 → restart the session, status RUNNING, iteration unchanged,
+     INFRA_RETRY event; cap exhausted → task BLOCKED, category EXTERNAL → STEP_06.
+- Transitions: after handling all available reports → STEP_01.
+
+### STEP_03 — Task review
+
+- Actor: Reviewer (independent session)
+- Input: `task.md`, the attempt's commits, the Coder's Report section
+- Transitions by verdict (`agent-contracts.md`, section 5):
+  - `pass` → task INTEGRATION → STEP_05
+  - `rework` → guard `iteration < max`; at `iteration` = 5 or 10 a Strategy Reset first:
+     Planner, `reset-rN.md`, include it in the next attempt's context; → REWORK →
+     STEP_04; guard not satisfied → BLOCKED → STEP_06
+  - `blocked` → category PLAN/EXTERNAL → STEP_06
+
+### STEP_04 — REWORK: a new attempt
+
+- Actor: Orchestrator (Planner — on triage and Reset)
+- Actions: a new task branch from the HEAD of the working branch; REWORK → RUNNING
+  (`iteration` +1, `infra_retries` = 0); a new Coder session with the replay context:
+  `task.md`, remarks, `reset-rN.md` if present.
+- Transition: → STEP_02.
+
+### STEP_05 — Integration
+
+- Actor: Orchestrator; Integration Agent on conflict
+- Actions (strictly per `git-lifecycle.md`, section 4):
+  1. Staged squash-merge of the task branch.
+  2. Conflict → Integration Agent in a separate session: `resolved` → repeat the merge,
+     to step 3; `unresolved` (PLAN) → task BLOCKED → STEP_06.
+  3. Tests of the affected scope on the staged state.
+  4. Red → staged reset; Planner triage: the task's scope → INTEGRATION → REWORK
+     (STEP_04); PLAN outside authority or iteration limit → BLOCKED (STEP_06).
+  5. Green → INTEGRATED.
+  6. Integration review (narrow scope, separate Reviewer session): `pass` → commit
+     `[<task-id>] <title>`, DONE, delete the task branch and worktree, GIT_OP event →
+     STEP_01; `fail` → staged reset; Planner triage → REWORK (STEP_04) or BLOCKED
+     (STEP_06).
+- Check: the working branch after step 6 contains only verified commits.
+
+### STEP_06 — Blocker routing
+
+- Actor: Orchestrator (executes the table), Planner (category PLAN)
+- Actions:
+  1. Blocker into `state.yaml`, BLOCKER_REPORTED event, TASK_BLOCKED notification
+     (Action required on PLAN/EXTERNAL).
+  2. PLAN within Planner authority: plan vN+1 by the protocol (`state-schema.md`,
+     section 2). Affected tasks: stop the agent sessions (stop protocol), transition to
+     REWORK with the rewritten `task.md`; staged changes are reset. DONE is not
+     rewritten — the rollback of completed work is a follow-up task. → STEP_01.
+  3. PLAN outside authority, EXTERNAL, or iteration limit: task BLOCKED (terminal on
+     PLAN/limit; return via UNBLOCK on EXTERNAL) → STEP_01.
+- Rule: when plan and implementation problems coincide, PLAN first.
+
+### STEP_07 — LOOP_BLOCKED
+
+- Actor: Orchestrator
+- Entry condition: incomplete tasks exist, all are BLOCKED, none are executable.
+- Actions: status BLOCKED, event, LOOP_BLOCKED notification with the list of blockers
+  (Action required). Tasks with status RUNNING are suspended by the cycle-status rules;
+  task statuses are not mutated.
+- Exit: `/resume-loop` after blockers are cleared (UNBLOCK events) → STEP_01.
+
+### STEP_08 — GATE
+
+- Actor: Orchestrator; QA Engineer and Gate Reviewer — parallel independent sessions
+- Actions:
+  1. Status GATE; `gate_rounds_used` +1; GATE_ROUND event.
+  2. In parallel: a QA session (`gate/qa-rN.md`) and a Gate Reviewer session
+     (`gate/reviewer-rN.md`). Identical input; they do not see each other's reports
+     before issuing verdicts; they do not modify the working directory.
+  3. Failure of one Gate session → infra-retry of that session per STEP_02.4; the other
+     is not restarted.
+  4. Wait for both verdicts.
+- Transitions:
+  - both `pass` → STEP_09
+  - any `fail` (BLOCKING present) → STEP_10
+
+### STEP_09 — COMPLETED
+
+- Actions: check the Completion Criteria; perform post-cycle finalization
+  (`git-lifecycle.md`, section 8): squash-merge the working branch into
+  `base_branch`, run the full verification suite on the staged state, commit into
+  `base_branch` only on green. On a conflict or red tests finalization is recorded
+  as a failed `GIT_OP`, the staged state is reset, and the escalation is routed as a
+  PLAN/EXTERNAL block outside the cycle; it never rewrites history. Final COMPLETED
+  notification: working branch, task commits, gate round, and the `base_branch`
+  commit after finalization (if performed). Terminal state. Remaining temporary
+  resources: task branches and worktrees of DONE tasks were deleted at STEP_05.6;
+  the working branch and `.execution/` are preserved.
+
+### STEP_10 — Follow-up
+
+- Actor: Planner; launch — Orchestrator
+- Guard: `gate_rounds_used < max_gate_rounds`
+- Actions:
+  1. Planner analyzes the BLOCKING remarks of QA and Gate Reviewer: follow-up tasks into
+     the plan (vN+1, PLAN_UPDATED, traceability to the original requirements). MINOR/INFO
+     do not generate tasks.
+  2. Status GATE → RUNNING; GATE_RESULT notification: remarks, created follow-up
+     tasks.
+  3. Follow-up tasks go through the full cycle STEP_01–STEP_06.
+  4. After their DONE → a new full Gate (STEP_08): every round checks the entire
+     integrated result.
+- Guard not satisfied → STEP_07 (escalation: rounds exhausted).
+
+## Completion Criteria
+
+COMPLETED is set only when all hold simultaneously:
+
+1. All plan tasks (including follow-up) have status DONE.
+2. The last round's Gate: QA `pass` and Gate Reviewer `pass`, no BLOCKING remarks.
+3. All transitions are recorded in `log.md`; `state.yaml` is consistent
+   (`last_applied_event_id` = the last event).
+4. The working branch contains one verified commit per task.
+5. Temporary task branches and worktrees are deleted; the COMPLETED notification is
+   sent.
+6. Post-cycle finalization is reported: either `base_branch` contains the squash
+   commit integrating the working branch, or a failed `GIT_OP` with the reason
+   (conflict/red tests/user changes) is recorded and escalated outside the cycle.
+
+Completing the last step in order does not mean completion unless all criteria hold.
+
+## Error Handling and Escalation
+
+| Error class | Responsible | Actions | Retries | Escalation |
+|---|---|---|---|---|
+| Transition guard not satisfied | Orchestrator | Stop the transition; event with the reason; route by classification | none | by category |
+| Agent session died without a Report | Orchestrator | infra-retry of the same attempt | cap 2 per attempt | BLOCKED, EXTERNAL |
+| Coder cannot continue | Coder | Blocker section of the report | — | PLAN → Planner; EXTERNAL → user |
+| Repeated task failures | Planner | Strategy Reset at iterations 5 and 10 | cap `max_iterations_per_task` = 15 | BLOCKED after exhaustion |
+| Git conflict | Integration Agent | Resolution in the task branch | — | unresolved → PLAN |
+| state.yaml corruption | Orchestrator | Recovery from `log.md` (WAL) | 1 attempt | RECOVERY_FAILED → user |
+| Contradiction or incompleteness in the Loop instructions themselves | any agent | Stop execution of the affected part; record the problem; do not fix autonomously | none | user as the process owner |
+
+General rules:
+
+1. After an error requiring a halt or escalation, continuation is prohibited.
+2. Exceeding any cap is a terminal route, not "one more attempt".
+3. All errors are recorded by events in `log.md` with the actual causes.
+4. Control commands (`/pause-loop`, `/resume-loop`, `/cancel-loop`) act from any step;
+   their behavior is defined in `../commands.md` and is not overridden by this
+   Workflow.

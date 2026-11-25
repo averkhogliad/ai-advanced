@@ -59,8 +59,8 @@ Review:
   the requirements; remove false positives.
 - Each finding: exact location and a verifiable cause.
 
-The method applies in every context: standalone tasks, workflows (`workflows/`), and
-the Execution Loop (enforced there through its contracts).
+The method applies in every context where a session resolves this role, including
+subagent sessions of process skills.
 
 ## Boundaries
 - Stack is determined by project context. Do not impose Kotlin/Spring/React/Vue/other
