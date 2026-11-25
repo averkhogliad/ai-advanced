@@ -6,20 +6,19 @@ flowchart TD
 
   CMD["commands.md"]:::required
   WF["workflows/execution-loop.md"]:::required
-  ORCH["loop/roles/orchestrator.md"]:::role
-  PLN["loop/roles/planner.md"]:::role
-  COD["loop/roles/coder.md"]:::role
-  REV["loop/roles/reviewer.md"]:::role
-  LQA["loop/roles/qa-engineer.md"]:::role
-  INT["loop/roles/integration-agent.md"]:::role
+  ORCH["roles/orchestrator.md"]:::role
+  PLN["roles/planner.md"]:::role
+  COD["roles/coder.md"]:::role
+  REV["roles/reviewer.md"]:::role
+  LQA["roles/qa-engineer.md"]:::role
+  INT["roles/integration-agent.md"]:::role
 
-  AC["loop/references/agent-contracts.md"]:::reference
-  SS["loop/references/state-schema.md"]:::reference
-  SM["loop/references/state-machine.md"]:::reference
-  GL["loop/references/git-lifecycle.md"]:::reference
+  AC["references/agent-contracts.md"]:::reference
+  SS["references/state-schema.md"]:::reference
+  SM["references/state-machine.md"]:::reference
+  GL["references/git-lifecycle.md"]:::reference
 
-  SD["roles/senior-developer.md"]:::external
-  PQA["roles/qa-engineer.md"]:::external
+  RULE["session rule: role-routing"]:::external
 
   CMD --> SS
   ORCH --> CMD
@@ -32,13 +31,14 @@ flowchart TD
   PLN --> SS
   PLN --> SM
   PLN --> AC
+  PLN --> RULE
   COD --> AC
   COD --> GL
-  COD --> SD
+  COD --> RULE
   REV --> AC
-  REV --> SD
+  REV --> RULE
   LQA --> AC
-  LQA --> PQA
+  LQA --> RULE
   INT --> AC
   INT --> GL
-  INT --> SD
+  INT --> RULE
