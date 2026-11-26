@@ -8,6 +8,8 @@ description: >
   the process only.
 license: MIT
 compatibility: opencode
+version: 5
+status: approved
 metadata:
   layer: project
 ---
@@ -21,11 +23,16 @@ Domain Profiles, or Workflows. Loop process roles (`roles/`) bind process duties
 professional competence is supplied per the session role-routing rule — the competence
 vocabulary and its binding live there.
 
+Glossary: in this Skill the word "role" means a Loop process role only — the process
+duty bound by `roles/`. Professional roles are never addressed by name; competences
+(development, testing, requirements-analysis, architecture) resolve exclusively per
+the session role-routing rule.
+
 Single source rules — no duplication:
 
 - Process algorithm: `workflows/dev-loop.md`
-- Commands and user notifications: `commands/index.md`
-- The planning-only command `/dev-loop plan`: `commands/plan.md`
+- Session process workflows (outside the Loop): `workflows/index.md` — registry; files per workflow
+- Cycle commands: `commands/index.md` — registry, shared command rules, notification formats; behavior per file `commands/<command>.md`
 - Planning provider registry: `providers/index.md`
 - Process role contracts: `roles/`
 - State, storage, WAL protocol: `references/state-schema.md`
@@ -40,8 +47,9 @@ duplication as a defect of this Skill.
 
 Load this document when the user invokes a Dev Loop command
 (`/dev-loop plan`, `/dev-loop exec`, `/dev-loop status`, `/dev-loop pause`,
-`/dev-loop resume`, `/dev-loop cancel`) or when an active Dev Loop session requires
-Orchestrator behavior.
+`/dev-loop resume`, `/dev-loop cancel`), when an active Dev Loop session requires
+Orchestrator behavior, or when the user requests a session process workflow listed in
+`workflows/index.md` (see section 4.4).
 
 ### 2.1 Invocation contract
 
@@ -50,10 +58,10 @@ harness-independent:
 
 1. A command of the `dev-loop` namespace is named by two tokens: the literal
    `dev-loop` and one subcommand of `plan`, `exec`, `status`, `pause`, `resume`,
-   `cancel` from `commands/index.md` (`plan` — `commands/plan.md`). For `exec` the
-   subcommand token is optional: the bare `dev-loop` with the remainder text is the
-   `exec` form. The remaining text after the resolved tokens is that command's
-   argument.
+   `cancel` (registry: `commands/index.md`; behavior file: `commands/<subcommand>.md`).
+   For `exec` the subcommand token is optional: the bare `dev-loop` with the remainder
+   text is the `exec` form. The remaining text after the resolved tokens is that
+   command's argument.
 2. The leading `/` is decoration. A harness registry may expand it through an adapter
    (`harnesses/` in this Skill directory); a raw slash token pair and the bare name
    must resolve to the same command.
@@ -88,6 +96,9 @@ Rules:
 6. A missing or inaccessible required document stops the operation with an explicit
    failure report naming the document. Reconstructing its content from memory is
    prohibited.
+7. Document metadata declares the existence and type of an edge. The loading profile
+   in section 4 owns what is mandatory and with what extent (sections); an edge in
+   metadata never restates a loading profile.
 
 ## 4. Loading policy
 
@@ -100,12 +111,12 @@ profile. It does not recursively load documents found through `references:` or
 
 | Operation | Required | Conditional | Not loaded by default |
 |---|---|---|---|
-| `/dev-loop plan` | `commands/plan.md`, `roles/orchestrator.md`, `references/state-schema.md`, `references/state-machine.md`, `providers/index.md`, the resolved provider file from `providers/` | `references/agent-contracts.md` when report handling starts; `roles/planner.md` when the Planner session is launched | `commands/index.md` beyond the notification formats; `references/git-lifecycle.md`; role contracts other than Orchestrator/Planner; professional competence content; application source |
-| `/dev-loop exec` | `commands/index.md`, `roles/orchestrator.md`, `references/state-schema.md`, `references/state-machine.md`, `references/git-lifecycle.md` | `workflows/dev-loop.md` from `PLANNING → RUNNING` (also via the `PLANNED` continuation branch); `references/agent-contracts.md` when report handling starts; `providers/index.md` and the resolved provider file when the `PLANNING` stage runs inside `exec` | Role contracts other than Orchestrator; professional competence content; application source |
-| `/dev-loop status` | `commands/index.md`, `roles/orchestrator.md`, `references/state-schema.md` | `references/state-machine.md` when interpreting a transition; `references/git-lifecycle.md` when Git detail is needed | `references/agent-contracts.md` unless report fields must be interpreted |
-| `/dev-loop pause` | `commands/index.md`, `roles/orchestrator.md`, `references/state-schema.md`, `references/state-machine.md`, `references/git-lifecycle.md` | none | Other role contracts; professional competence content |
-| `/dev-loop resume` | `commands/index.md`, `roles/orchestrator.md`, `references/state-schema.md`, `references/state-machine.md`, `references/agent-contracts.md` | `references/git-lifecycle.md` when a Git-state check is needed | Other role contracts; professional competence content |
-| `/dev-loop cancel` | `commands/index.md`, `roles/orchestrator.md`, `references/state-schema.md`, `references/git-lifecycle.md` | `references/state-machine.md` when a transition is interpreted | Other role contracts; professional competence content |
+| `/dev-loop plan` | `commands/index.md`, `commands/plan.md`, `commands/exec.md` (steps 2–3), `roles/orchestrator.md`, `references/state-schema.md`, `references/state-machine.md`, `providers/index.md`, the resolved provider file from `providers/` | `references/agent-contracts.md` when report handling starts; `roles/planner.md` when the Planner session is launched | `references/git-lifecycle.md`; role contracts other than Orchestrator/Planner; professional competence content; application source |
+| `/dev-loop exec` | `commands/index.md`, `commands/exec.md`, `roles/orchestrator.md`, `references/state-schema.md`, `references/state-machine.md`, `references/git-lifecycle.md` | `workflows/dev-loop.md` from `PLANNING → RUNNING` (also via the `PLANNED` continuation branch); `references/agent-contracts.md` when report handling starts; `providers/index.md` and the resolved provider file when the `PLANNING` stage runs inside `exec` | Role contracts other than Orchestrator; professional competence content; application source |
+| `/dev-loop status` | `commands/index.md`, `commands/status.md`, `roles/orchestrator.md`, `references/state-schema.md` | `references/state-machine.md` when interpreting a transition; `references/git-lifecycle.md` when Git detail is needed | `references/agent-contracts.md` unless report fields must be interpreted |
+| `/dev-loop pause` | `commands/index.md`, `commands/pause.md`, `roles/orchestrator.md`, `references/state-schema.md`, `references/state-machine.md`, `references/git-lifecycle.md` | none | Other role contracts; professional competence content |
+| `/dev-loop resume` | `commands/index.md`, `commands/resume.md`, `roles/orchestrator.md`, `references/state-schema.md`, `references/state-machine.md`, `references/agent-contracts.md` | `references/git-lifecycle.md` when a Git-state check is needed | Other role contracts; professional competence content |
+| `/dev-loop cancel` | `commands/index.md`, `commands/cancel.md`, `roles/orchestrator.md`, `references/state-schema.md`, `references/git-lifecycle.md` | `references/state-machine.md` when a transition is interpreted | Other role contracts; professional competence content |
 | RUNNING dispatch | `workflows/dev-loop.md`, `roles/orchestrator.md`, `references/state-schema.md`, `references/state-machine.md`, `references/git-lifecycle.md`, `references/agent-contracts.md` | none | Role contracts other than Orchestrator; professional competence content; application source |
 | Final Gate | `workflows/dev-loop.md`, `roles/orchestrator.md`, `references/state-schema.md`, `references/state-machine.md`, `references/agent-contracts.md` | `references/git-lifecycle.md` when a commit or branch fact is verified | Role contracts other than Orchestrator; professional competence content; application source |
 | Report handling | `references/agent-contracts.md` | none | Role contracts, state files, workflow |
@@ -119,7 +130,7 @@ profile. It does not recursively load documents found through `references:` or
 | Reviewer: task review | `roles/reviewer.md`, the session role-routing rule (development competence of the reviewed domain), Domain Profile, project Rules, `references/agent-contracts.md` sections 1, 2, 3, 5, 11 | `references/git-lifecycle.md` sections 3–4 only when reviewing integration; `references/state-machine.md` only when routing semantics must be checked | `references/state-schema.md`, `commands/index.md`, `roles/orchestrator.md`, other Loop role contracts |
 | Reviewer: integration review | `roles/reviewer.md`, `references/agent-contracts.md` sections 1, 3, 8, 11, `references/git-lifecycle.md` section 4, the session role-routing rule (development competence of the conflicting areas' domain), Domain Profile | `references/state-machine.md` when the rework route is checked | `references/state-schema.md`, `commands/index.md`, `roles/orchestrator.md` |
 | Reviewer: final Gate | `roles/reviewer.md`, `references/agent-contracts.md` sections 1, 2, 3, 7, 11, task statement and plan, project context | `references/git-lifecycle.md` when commit facts are verified | `references/state-schema.md`, `commands/index.md`, `roles/orchestrator.md` |
-| QA: final Gate | `roles/qa-engineer.md`, the session role-routing rule (testing competence of the plan's domains), Domain Profile, project Rules and Specs, `references/agent-contracts.md` sections 1, 2, 3, 6, 11 | none | `references/state-schema.md`, `references/state-machine.md`, `commands/index.md`, `roles/orchestrator.md`, other Loop role contracts |
+| Gate QA: final Gate | `roles/gate-qa.md`, the session role-routing rule (testing competence of the plan's domains), Domain Profile, project Rules and Specs, `references/agent-contracts.md` sections 1, 2, 3, 6, 11 | none | `references/state-schema.md`, `references/state-machine.md`, `commands/index.md`, `roles/orchestrator.md`, other Loop role contracts |
 | Integration Agent | `roles/integration-agent.md`, `references/agent-contracts.md` sections 1, 3, 8, 11, `references/git-lifecycle.md` sections 1, 4, 7, the session role-routing rule (development competence of the conflicting areas' domain), Domain Profile | `references/state-machine.md` when the blocked route is checked | `references/state-schema.md`, `commands/index.md`, `roles/orchestrator.md`, other Loop role contracts |
 
 ### 4.3 Loading rules
@@ -137,6 +148,16 @@ profile. It does not recursively load documents found through `references:` or
 7. Do not reconstruct instructions from memory, from another role's file, or from a
    summary when a required document cannot be read.
 
+### 4.4 Session process workflows (outside the Loop)
+
+| Request | Required | Not loaded by default |
+|---|---|---|
+| A workflow listed in `workflows/index.md` (code review, bugfix, security review, feature) | `workflows/index.md`, the resolved workflow file, project Rules and Specs relevant to the workflow, the competences named in the workflow's metadata per the session role-routing rule | Loop cycle documents: `workflows/dev-loop.md`, everything under `commands/`, `providers/`, `roles/`, `references/` except what the workflow itself requires |
+
+Session process workflows are not part of the Dev Loop cycle: no `.execution/` state,
+no Loop commands and roles. Invocation is the user's request text; no harness stubs.
+Confirmations follow the global protocol and the workflow's own phases.
+
 ## 5. Canonical ownership
 
 | Document | Canonical responsibility |
@@ -145,8 +166,10 @@ profile. It does not recursively load documents found through `references:` or
 | `references/state-schema.md` | Runtime state structure and field semantics |
 | `references/state-machine.md` | State transitions, guards, and transition conditions |
 | `references/git-lifecycle.md` | Git branches, worktrees, commits, integration, cleanup |
-| `commands/index.md` | Cycle control commands and notification formats |
-| `commands/plan.md` | The planning-only command `/dev-loop plan` |
+| `commands/index.md` | Cycle command registry, shared command rules, notification formats |
+| `commands/<command>.md` | The behavior of the cycle command `<command>` |
+| `workflows/dev-loop.md` | The Dev Loop process algorithm |
+| `workflows/index.md` | Session process workflow registry (outside the Loop) |
 | `providers/index.md` | Planning provider registry and resolution rules |
 | `providers/<id>.md` | The planning provider contract of `<id>` |
 | `roles/*.md` | Process duties, authority, and prohibitions of each Loop role |
@@ -164,7 +187,8 @@ Rules:
 ## 6. Load sequence
 
 1. Read this `SKILL.md` — the canonical loading policy.
-2. Resolve the invoked command or the assigned role.
+2. Resolve the invoked command, the assigned role, or the requested session process
+   workflow (section 4.4).
 3. Load the required documents from the matching profile in section 4.
 4. Load a conditional document only when the current step reaches its area.
 5. Load subagent role files in their own sessions.

@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `dev-loop-state-schema`
-- version: 3
+- version: 4
 - owner: Orchestrator
 - scope: storage layout, state.yaml schema, log.md format, write and recovery protocol
 - required: none
@@ -62,7 +62,10 @@ Rules:
   continued across sessions of the same attempt). Per session, two observability files:
   `<role>-rN-s<seq>.progress.md` (append-only step log) and
   `<role>-rN-s<seq>.state.yaml` (micro-state + heartbeat). Applies to every role that
-  runs a session: Coder, Reviewer, QA, Gate Reviewer, Integration Agent, Planner.
+  runs a session: Coder, Reviewer, Gate QA, Gate Reviewer, Integration Agent.
+  Planner is the exception: no iterations, no attempt number — its session files are
+  `planner-s<seq>.progress.md` and `planner-s<seq>.state.yaml`; its authoritative
+  output is `plan.md` (section 2).
 - `seq` is a monotonic per-attempt session counter, 1-based. A new session (seq + 1) is
   opened on: initial launch of the attempt, infra-retry (`RUNNING→RUNNING`), resume
   after PAUSED, resume of an interrupted attempt. A new session writes its own progress
@@ -170,6 +173,8 @@ recorded in the Skill files.
 
 Ownership: the `dev-loop` Skill owns the file's meaning; this document owns the
 format. The planning provider registry and contracts are owned by `providers/index.md`.
+Resolution rules of the provider are canonical in `../providers/index.md` (rule 3);
+this section owns the file format and location only.
 
 ```yaml
 planning:
@@ -276,7 +281,7 @@ integrity check reduces to comparing `state.yaml` with `log.md` and verifying
 | `reviewer-rN.md`, `reviewer-rN-s*.progress.md`, `reviewer-rN-s*.state.yaml` | Reviewer |
 | `integration.md`, `integration-s*.progress.md`, `integration-s*.state.yaml` | Integration Agent |
 | `reset-rN.md` | Planner |
-| `gate/*.md`, `gate/*-s*.progress.md`, `gate/*-s*.state.yaml` | QA / Gate Reviewer of the corresponding round |
+| `gate/*.md`, `gate/*-s*.progress.md`, `gate/*-s*.state.yaml` | Gate QA / Gate Reviewer of the corresponding round |
 
 - Orchestrator does not edit subagents' files. It reads `*-rN-s*.state.yaml` of the
   active session for liveness checks (heartbeat staleness); it does not write progress
@@ -291,7 +296,7 @@ integrity check reduces to comparing `state.yaml` with `log.md` and verifying
 A registry of all cycles: `<plan-id> | status | working branch | created | completed`.
 Orchestrator updates it on creation, cycle status change, and completion.
 Used by commands to find the active cycle (at most one cycle is RUNNING at a time —
-`commands/index.md`, `/dev-loop exec` step 1).
+`exec.md`, step 1).
 
 ## 8a. loop-log.md
 

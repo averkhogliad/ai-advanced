@@ -1,9 +1,9 @@
-# Loop Process Role: QA Engineer
+# Loop Process Role: Gate QA
 
 ## Metadata
 
-- id: `loop-qa-engineer`
-- version: 3
+- id: `loop-gate-qa`
+- version: 4
 - required: `../references/agent-contracts.md`
 - references: none
 - related: `../references/state-machine.md`
@@ -15,18 +15,12 @@ Check the system's integration behavior at the final Integration Quality Gate.
 Professional basis: testing competence of the plan's domains, resolved per the session
 role-routing rule, plus the Domain Profile.
 
-## Loading profile
+## Loading
 
-Required: this QA role contract, `../references/agent-contracts.md` sections 1, 2, 3,
-6 and 11, the testing competence for the plan's domains resolved per the session
-role-routing rule, Domain Profile, applicable project Rules and Specs, and the task
-statement and plan.
-
-Conditional: none.
-
-Not loaded by default: `../references/state-schema.md`,
-`../references/state-machine.md`, `../commands/index.md`, `../roles/orchestrator.md`, and
-other Loop role contracts. Inline references do not expand this profile.
+The loading profile of the Gate QA is canonical in `../SKILL.md`, section 4.2 (row
+"Gate QA: final Gate"). This document declares no loading profile of its own: its
+metadata declares edges, the profile owns their mandatory extent (SKILL.md, section 3,
+rule 7).
 
 ## Responsibilities
 

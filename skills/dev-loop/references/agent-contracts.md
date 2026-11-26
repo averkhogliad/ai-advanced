@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `dev-loop-agent-contracts`
-- version: 4
+- version: 5
 - owner: Orchestrator
 - scope: input and output data formats of Dev Loop participants
 - required: none
@@ -91,6 +91,9 @@ A new agent session does not rely on other sessions' history. Input per role:
 | Planner (PLANNING) | the approved task statement; the resolved provider contract (`providers/index.md`); the provider's artifacts already produced, on re-entry |
 | Planner (Strategy Reset) | `task.md`; compressed summaries of all attempts; Reviewer remarks; test results; Reset history |
 | QA, Gate Reviewer | the task statement (the `plan.md` statement section); `plan.md`; all tasks' `integration.md`; own reports of previous rounds |
+
+Note: the row's "QA" is the Gate QA role (`../roles/gate-qa.md`); artifact names keep
+the short `qa` token (`gate/qa-rN.md`).
 
 Raw logs of other attempts are not passed. A compressed attempt summary — at most 5
 lines: what was done, why it did not pass.
@@ -331,6 +334,10 @@ under `execution_dir`:
 - `<role>-rN-s<seq>.progress.md` — append-only step log. One line per step:
   `<ISO-8601> | step | action | artifacts`.
 - `<role>-rN-s<seq>.state.yaml` — micro-state, updated on each step (heartbeat):
+
+Planner is the exception: its authoritative output is the current `plan.md`, its
+session files carry no attempt number (`planner-s<seq>.progress.md`,
+`planner-s<seq>.state.yaml`) — the Planner session has no iterations.
 
 ```yaml
 role: coder

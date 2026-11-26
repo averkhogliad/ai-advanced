@@ -15,29 +15,26 @@ and enforces the specialization precondition in every session.
 | Path | Purpose |
 |---|---|
 | `SKILL.md` | Canonical loading policy, per-operation and per-role profiles |
-| `workflows/dev-loop.md` | Process algorithm: STEP_01–STEP_10 |
-| `commands/index.md` | `/dev-loop exec`, `/dev-loop status`, `/dev-loop pause`, `/dev-loop resume`, `/dev-loop cancel`, notification formats |
-| `commands/plan.md` | `/dev-loop plan` — planning-only command, stops at status `PLANNED` |
+| `workflows/` | Loop algorithm (`dev-loop.md`) and session process workflows — code review, bugfix, security review, feature (registry `index.md`) |
+| `commands/` | Cycle commands: registry, shared rules, notification formats (`index.md`); behavior per file (`exec.md`, `plan.md`, `status.md`, `pause.md`, `resume.md`, `cancel.md`) |
 | `providers/` | Planning provider registry and contracts: `builtin`, `openspec` (`tracker`, `custom` planned) |
-| `roles/` | Process role contracts: Orchestrator, Planner, Coder, Reviewer, Integration Agent, QA |
+| `roles/` | Loop process role contracts: Orchestrator, Planner, Coder, Reviewer, Integration Agent, Gate QA |
 | `references/` | Canonical sources: state schema (WAL), state machine, agent contracts, git lifecycle |
-| `harnesses/` | Command registration stubs per harness (`opencode/`, `claude/`) |
+| `harnesses/` | Command registration stubs per harness (`opencode/`, `claude/`); install and uninstall — `harnesses/README.md`; config example — `harnesses/config.example.yaml` |
 
 ## Project configuration
 
 `<repo-root>/dev-loop/config.yaml` — settings of the project that runs the Loop:
 the planning provider (`planning.provider`, default `builtin`), provider pins.
-Format: `references/state-schema.md`, section 3a. The Skill directory carries
-portable process instructions; `dev-loop/config.yaml` carries the settings of one
-project — the two do not mix.
+Canonical format: `references/state-schema.md`, section 3a; copyable example:
+`harnesses/config.example.yaml`; provider resolution: `providers/index.md`, rule 3.
+The file is absent → all settings take the defaults recorded in the Skill files.
+The Skill directory carries portable process instructions; `dev-loop/config.yaml`
+carries the settings of one project — the two do not mix.
 
 ## Install commands
 
-The install script is removed pending rework. Drop the stub folder for a target
-into the harness registry (`.opencode/commands/` or `~/.config/opencode/commands/`
-for opencode; `.claude/commands/` or `~/.claude/commands/` for claude) and replace
-`{{SKILL_DIR}}` in each stub with the skill directory.
-
-Command semantics stay canonical in `commands/index.md` and `commands/plan.md`; the
-invocation contract is `SKILL.md`, section 2.1 (bare command names work without
-registry stubs).
+Install and uninstall of the command stubs per harness: `harnesses/README.md`.
+Command semantics stay canonical in the command files under `commands/`; the
+invocation contract (bare command names work without registry stubs) is
+`SKILL.md`, section 2.1.

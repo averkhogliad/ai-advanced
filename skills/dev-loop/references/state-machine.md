@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `dev-loop-state-machine`
-- version: 3
+- version: 4
 - owner: Orchestrator
 - scope: states and transitions of the Dev Loop cycle and tasks; rules for counters and blockers
 - required: none
@@ -50,7 +50,7 @@ status`, `/dev-loop cancel`.
 | `PLANNING → BLOCKED` | Planner found a problem requiring a user decision |
 | `RUNNING → GATE` | all tasks have status DONE |
 | `RUNNING → BLOCKED` | no executable tasks: all incomplete tasks are BLOCKED |
-| `GATE → COMPLETED` | QA and Gate Reviewer: no BLOCKING remarks |
+| `GATE → COMPLETED` | Gate QA and Gate Reviewer: no BLOCKING remarks |
 | `GATE → RUNNING` | follow-up tasks created, `gate_rounds_used < max_gate_rounds` |
 | `GATE → BLOCKED` | rounds exhausted, escalation to the user |
 | `RUNNING/GATE → PAUSED` | `/dev-loop pause` command; pause protocol performed |
@@ -191,7 +191,7 @@ Planner via a Strategy Reset report with a verdict of futility.
 
 When plan and implementation problems are found simultaneously, the plan problem is
 resolved first.
-The blocker category is set by the reporter (Coder/Reviewer/QA/Integration Agent);
+The blocker category is set by the reporter (Coder/Reviewer/Gate QA/Integration Agent);
 Orchestrator executes the routing table and makes no technical decisions.
 
 ## 8. Invariants

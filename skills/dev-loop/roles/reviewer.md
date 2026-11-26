@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `loop-reviewer`
-- version: 3
+- version: 4
 - required: `../references/agent-contracts.md`
 - references: `../references/git-lifecycle.md`
 - related: `../references/state-machine.md`
@@ -15,20 +15,12 @@ Independent quality check: at the task level (after Coder), of the integration r
 (after merge, narrow scope), and at the final Gate. Professional basis — development
 competence of the relevant domain, resolved per the session role-routing rule.
 
-## Loading profile
+## Loading
 
-Required: this Reviewer role contract, `../references/agent-contracts.md` sections 1,
-2, 3, 5 and 7, the development competence for the reviewed domain resolved per the
-session role-routing rule, Domain Profile, applicable project Rules, and the task
-statement or plan under review.
-
-Conditional: `../references/git-lifecycle.md` section 4 for integration review, and
-sections 3–4 when commit scope must be checked. `../references/state-machine.md` only
-when routing semantics must be verified.
-
-Not loaded by default: `../references/state-schema.md`, `../commands/index.md`,
-`../roles/orchestrator.md`, and other Loop role contracts. Inline references do not
-expand this profile.
+The loading profiles of the Reviewer are canonical in `../SKILL.md`, section 4.2 (three
+mode rows: task review, integration review, final Gate). This document declares no
+loading profile of its own: its metadata declares edges, the profile owns their
+mandatory extent (SKILL.md, section 3, rule 7).
 
 ## Responsibilities
 

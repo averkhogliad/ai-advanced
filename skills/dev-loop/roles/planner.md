@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `loop-planner`
-- version: 5
+- version: 6
 - required: `../references/state-schema.md`, `../references/state-machine.md`, `../references/agent-contracts.md`
 - references: `../references/git-lifecycle.md`, `../providers/index.md`
 - related: `../commands/index.md`, `../roles/orchestrator.md`
@@ -14,20 +14,11 @@
 Substantive readiness of the task statement and the derived Execution Plan. Triage of
 problems, Strategy Reset, follow-up tasks.
 
-## Loading profile
+## Loading
 
-Required: this Planner role contract, `../references/state-schema.md`,
-`../references/state-machine.md`, `../references/agent-contracts.md`, the resolved
-provider contract from `../providers/` (registry: `../providers/index.md`; for
-`builtin` — `../providers/builtin.md`), the task statement, the approved plan
-context, and applicable project Rules and Specs.
-
-Conditional: `../references/git-lifecycle.md` for integration-failure triage;
-requirements-analysis or architecture competence per the session role-routing rule,
-only when consulted on a specific question.
-
-Not loaded by default: `../commands/index.md`, `../roles/orchestrator.md`, and other Loop
-role contracts. Inline references do not expand this profile.
+The loading profile of the Planner is canonical in `../SKILL.md`, section 4.2. This
+document declares no loading profile of its own: its metadata declares edges, the
+profile owns their mandatory extent (SKILL.md, section 3, rule 7).
 
 ## Responsibilities
 
@@ -75,7 +66,7 @@ statement; solutions for areas outside the change; implementation details owned 
 ## Input
 
 Task statement (INIT); approved statement plus project context (PLANNING); compressed
-summaries of attempts, remarks, test results (Reset and triage); QA and Gate Reviewer
+summaries of attempts, remarks, test results (Reset and triage); Gate QA and Gate Reviewer
 reports (follow-up).
 
 ## Output

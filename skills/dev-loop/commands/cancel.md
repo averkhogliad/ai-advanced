@@ -1,0 +1,28 @@
+# Dev Loop Command: /dev-loop cancel
+
+## Metadata
+
+- id: `dev-loop-command-cancel`
+- version: 1
+- owner: Orchestrator
+- scope: behavior of the terminating command `/dev-loop cancel`
+- required: `../references/state-schema.md`, `../references/git-lifecycle.md`
+- references: `index.md`, `../roles/orchestrator.md`
+- related: none
+- status: approved
+
+Preconditions: cycle exists, status is not CANCELLED and not COMPLETED. Shared command
+rules and notification formats — `index.md`.
+
+1. Event CANCEL_REQUEST.
+2. Stop agents: as in `/dev-loop pause`, the same timeout. From PLANNED there are no
+   agent sessions; only the cycle structure is removed.
+3. Do not start new Git operations; complete started ones.
+4. Preserve uncommitted changes: WIP commit into the task branch — by the coder on
+   stop, otherwise by Orchestrator on cleanup. Do not lose uncommitted changes.
+5. Delete only the cycle's worktree directories per the state.yaml list. Task branches
+   with commits are preserved (attempt results are in them). The working branch is
+   preserved.
+6. Do not touch user resources: own ones — only per the state.yaml list.
+7. Status CANCELLED, event CANCELLED, final notification: preserved branches, deleted
+   worktrees, working branch state. Rollback is not performed.

@@ -1,0 +1,12 @@
+# Dev Loop project configuration — EXAMPLE.
+# Location in the consuming project: <repo-root>/dev-loop/config.yaml.
+# Canonical format: skills/dev-loop/references/state-schema.md, section 3a.
+# Registry and provider resolution rules: skills/dev-loop/providers/index.md, rule 3.
+# Absence of the file or a key = the default recorded in the Skill files.
+
+planning:
+  provider: builtin        # builtin | openspec; registry: skills/dev-loop/providers/index.md
+
+# providers:               # optional; only settings absent from the provider's own tooling
+#   openspec:
+#     version: ~2.0         # openspec CLI pin

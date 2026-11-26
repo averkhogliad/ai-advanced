@@ -4,8 +4,9 @@ Harness command registries do not scan the Skill directory, so the Dev Loop
 commands (`/dev-loop plan`, `/dev-loop exec`, `/dev-loop status`,
 `/dev-loop pause`, `/dev-loop resume`, `/dev-loop cancel`)
 need a thin registration per harness to be invocable from the composer. The stubs here
-are pointers only: command semantics remain canonical in `../commands/index.md`
-and `../commands/plan.md`, and the invocation contract (commands may also arrive
+are pointers only: command semantics remain canonical in the command files under
+`../commands/` (registry: `index.md`), and the invocation contract (commands may also
+arrive
 as plain message text, `/` optional) is `../SKILL.md`, section 2.1.
 
 ## Layout
@@ -27,3 +28,10 @@ replace `{{SKILL_DIR}}` in it with the skill directory.
 
 Delete the `dev-loop` router stub file from the harness registry folder. No other
 files are touched.
+
+## Config example
+
+`config.example.yaml` in this folder is a copyable template of the project
+configuration file (`<repo-root>/dev-loop/config.yaml`). Canonical format:
+`../references/state-schema.md`, section 3a; resolution rules of the provider:
+`../providers/index.md`, rule 3.

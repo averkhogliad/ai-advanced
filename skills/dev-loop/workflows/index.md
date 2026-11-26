@@ -16,3 +16,13 @@ this table before reading a workflow file.
 - Do not read a workflow file that is not listed here.
 - When a new workflow is added, add a row and create the file.
 - A workflow describes a process type; it is not bound to one professional role.
+
+## Invocation
+
+`dev-loop` is the cycle algorithm of this Skill: it runs per `../SKILL.md`, section 4,
+and is not invoked directly. The other workflows of this index are session process
+workflows, outside the Loop (`../SKILL.md`, section 4.4): a user request in natural
+language ("code review of X", "bugfix: Y", "security audit of the project",
+"implement feature Z") names the workflow; resolve its id against this table and follow
+the resolved file. No harness registration and no `/`-commands: the request text
+carries the workflow and its argument; loading — `../SKILL.md`, section 4.4.

@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `loop-coder`
-- version: 3
+- version: 4
 - required: `../references/agent-contracts.md`, `../references/git-lifecycle.md`
 - references: none
 - related: `../references/state-machine.md`, `../references/state-schema.md`, `../commands/index.md`, `../roles/orchestrator.md`
@@ -15,28 +15,11 @@ Implement the assigned subtask in a separate session and Git Worktree. Professio
 basis: development competence of the task's domain, resolved per the session
 role-routing rule, plus the project's Domain Profile.
 
-## Loading profile
+## Loading
 
-Required before work starts:
-
-- this Coder role contract;
-- the competence for the task's domain resolved per the session role-routing rule —
-  the rule's loading procedure completes before substantive work;
-- the applicable Domain Profile;
-- applicable project Rules and Specs;
-- `../references/agent-contracts.md`, sections 1, 3, 4, 11 — task input and Coder
-  report;
-- `../references/git-lifecycle.md`, sections 1–3 — task branch, worktree, WIP commits;
-- `task.md`.
-
-Conditional: `../references/state-schema.md` or `../references/state-machine.md` may be
-loaded only on an explicit task-specific need.
-
-Not loaded by default: `../references/state-schema.md`,
-`../references/state-machine.md`, `../commands/index.md`, `../roles/orchestrator.md`, and
-Loop role contracts unrelated to implementation. Inline references do not expand this
-profile. A missing required document is an explicit failure, not a reason to
-reconstruct its contents from memory.
+The loading profile of the Coder is canonical in `../SKILL.md`, section 4.2. This
+document declares no loading profile of its own: its metadata declares edges, the
+profile owns their mandatory extent (SKILL.md, section 3, rule 7).
 
 ## Responsibilities
 

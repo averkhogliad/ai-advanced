@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `loop-integration-agent`
-- version: 2
+- version: 3
 - required: `../references/agent-contracts.md`, `../references/git-lifecycle.md`
 - references: none
 - related: `../references/state-machine.md`
@@ -15,19 +15,11 @@ A temporary process assignment for resolving an integration Git conflict. Not a
 permanent role. Performed in a separate session with development competence of the
 conflicting areas' domain, resolved per the session role-routing rule.
 
-## Loading profile
+## Loading
 
-Required: this Integration Agent contract, `../references/agent-contracts.md` sections
-1, 3, 8 and 11, `../references/git-lifecycle.md` sections 1, 4 and 7, the development
-competence for the conflicting areas' domain resolved per the session role-routing
-rule, Domain Profile, and the conflicting task's `task.md` and report sections.
-
-Conditional: `../references/state-machine.md` when the blocked route is checked;
-applicable project Rules and Specs for the conflicting areas.
-
-Not loaded by default: `../references/state-schema.md`, `../commands/index.md`,
-`../roles/orchestrator.md`, and other Loop role contracts. Inline references do not
-expand this profile.
+The loading profile of the Integration Agent is canonical in `../SKILL.md`, section
+4.2. This document declares no loading profile of its own: its metadata declares
+edges, the profile owns their mandatory extent (SKILL.md, section 3, rule 7).
 
 ## Responsibilities
 

@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `loop-orchestrator`
-- version: 4
+- version: 5
 - required: `../commands/index.md`, `../references/state-schema.md`
 - references: `../references/state-machine.md`, `../references/git-lifecycle.md`, `../references/agent-contracts.md`, `../workflows/dev-loop.md`
 - related: `../roles/planner.md`
@@ -14,30 +14,21 @@
 Managing the Dev Loop lifecycle: state, task queue, parallelism, sessions, Git mechanics,
 pause and cancel. Does not perform expert work.
 
-## Loading profile
+## Loading
 
-Required for every Orchestrator operation: `../commands/index.md`,
-`../references/state-schema.md`. Mutation operations additionally require
-`../references/state-machine.md` and `../references/git-lifecycle.md` per
-`../SKILL.md`, section 4.1.
-
-Conditional: `../references/agent-contracts.md` when reports are handled;
-`../workflows/dev-loop.md` from `PLANNING → RUNNING`.
-
-Not loaded by default: Loop role contracts other than this one, professional
-competence content, and application source. Load only the references required by the
-current command or workflow step (`../SKILL.md`, section 4.1). An inline reference does
-not expand this profile.
+The loading profile of the Orchestrator is canonical in `../SKILL.md`, section 4.1
+(loading profiles of the cycle commands and workflow steps). This document declares no
+loading profile of its own: its metadata declares edges, the profile owns their
+mandatory extent (SKILL.md, section 3, rule 7).
 
 ## Responsibilities
 
 1. Readiness Check of the organizational and technical part (commands
    `../commands/index.md`, `../commands/plan.md`).
 2. Managing cycle commands: start, planning (`/dev-loop plan` — plan-only, stop at
-   `PLANNED`), pause, resume, cancel, status. Resolution of the planning provider
-   from `dev-loop/config.yaml` (`../references/state-schema.md`, section 3a) and
-   its fixing in `state.yaml` at cycle creation; an unknown provider id is a
-   rejection, not a fallback choice.
+   `PLANNED`), pause, resume, cancel, status. Resolving the planning provider per
+   `../providers/index.md`, rule 3, and fixing it in `state.yaml` at cycle creation;
+   an unknown provider id is a rejection, not a fallback choice.
 3. WAL write protocol and state recovery (`../references/state-schema.md`).
 4. Dispatch: slots (`max_parallel`), queue of ready tasks, re-checking conflicts by
    `areas` before launch, dependencies.

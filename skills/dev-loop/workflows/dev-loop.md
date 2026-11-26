@@ -5,10 +5,10 @@
 - id: `dev-loop`
 - name: Dev Loop
 - purpose: managed execution of an approved task statement through specialized agents with verifiable results
-- version: 3
+- version: 4
 - scope: cycle execution from the RUNNING status to a terminal state
 - owner: Orchestrator
-- participants: Orchestrator, Planner, Coder, Reviewer, Integration Agent, QA Engineer, Gate Reviewer
+- participants: Orchestrator, Planner, Coder, Reviewer, Integration Agent, Gate QA, Gate Reviewer
 - required: `../commands/index.md`, `../references/state-schema.md`, `../references/state-machine.md`, `../references/agent-contracts.md`, `../references/git-lifecycle.md`
 - references: `../roles/orchestrator.md`
 - related: none
@@ -156,10 +156,10 @@ The dispatch loop is explicit: STEP_01 → STEP_02 repeat until an exit conditio
 
 ### STEP_08 — GATE
 
-- Actor: Orchestrator; QA Engineer and Gate Reviewer — parallel independent sessions
+- Actor: Orchestrator; Gate QA and Gate Reviewer — parallel independent sessions
 - Actions:
   1. Status GATE; `gate_rounds_used` +1; GATE_ROUND event.
-  2. In parallel: a QA session (`gate/qa-rN.md`) and a Gate Reviewer session
+  2. In parallel: a Gate QA session (`gate/qa-rN.md`) and a Gate Reviewer session
      (`gate/reviewer-rN.md`). Identical input; they do not see each other's reports
      before issuing verdicts; they do not modify the working directory.
   3. Failure of one Gate session → infra-retry of that session per STEP_02.4; the other
@@ -187,7 +187,7 @@ The dispatch loop is explicit: STEP_01 → STEP_02 repeat until an exit conditio
 - Actor: Planner; launch — Orchestrator
 - Guard: `gate_rounds_used < max_gate_rounds`
 - Actions:
-  1. Planner analyzes the BLOCKING remarks of QA and Gate Reviewer: follow-up tasks into
+  1. Planner analyzes the BLOCKING remarks of Gate QA and Gate Reviewer: follow-up tasks into
      the plan (vN+1, PLAN_UPDATED, traceability to the original requirements). MINOR/INFO
      do not generate tasks.
   2. Status GATE → RUNNING; GATE_RESULT notification: remarks, created follow-up
@@ -202,7 +202,7 @@ The dispatch loop is explicit: STEP_01 → STEP_02 repeat until an exit conditio
 COMPLETED is set only when all hold simultaneously:
 
 1. All plan tasks (including follow-up) have status DONE.
-2. The last round's Gate: QA `pass` and Gate Reviewer `pass`, no BLOCKING remarks.
+2. The last round's Gate: Gate QA `pass` and Gate Reviewer `pass`, no BLOCKING remarks.
 3. All transitions are recorded in `log.md`; `state.yaml` is consistent
    (`last_applied_event_id` = the last event).
 4. The working branch contains one verified commit per task.
