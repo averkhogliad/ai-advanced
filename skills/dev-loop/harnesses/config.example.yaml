@@ -10,3 +10,4 @@ planning:
 # providers:               # optional; only settings absent from the provider's own tooling
 #   openspec:
 #     version: ~2.0         # openspec CLI pin
+#     schema: custom       # workflow schema for openspec changes; default `spec-driven`

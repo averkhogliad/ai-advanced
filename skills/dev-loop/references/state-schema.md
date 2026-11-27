@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `dev-loop-state-schema`
-- version: 6
+- version: 7
 - owner: Orchestrator
 - scope: storage layout, state.yaml schema, log.md format, write and recovery protocol
 - required: none
@@ -186,6 +186,8 @@ planning:
 providers:                 # optional; only settings absent from the provider's own tooling
   openspec:
     version: ~2.0          # openspec CLI pin
+    schema: agentic        # workflow schema for openspec changes; default `spec-driven`
+                           # (providers/openspec.md: existence and design/tasks checks)
 ```
 
 Precedence: defaults of the Skill files → `dev-loop/config.yaml` → per-cycle
@@ -196,6 +198,8 @@ cycles only.
 Boundaries: `dev-loop/` holds configuration only; runtime state lives in
 `.execution/`. The settings of a provider's own tooling (for example
 `openspec/config.yaml`) are owned by that tooling and are not duplicated here.
+A `providers.openspec.schema` value names the workflow schema passed to the CLI
+per `../providers/openspec.md`; the Loop never edits openspec's own files.
 
 ## 4. log.md format
 

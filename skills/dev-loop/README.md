@@ -26,7 +26,8 @@ and enforces the specialization precondition in every session.
 ## Project configuration
 
 `<repo-root>/dev-loop/config.yaml` — settings of the project that runs the Loop:
-the planning provider (`planning.provider`, default `builtin`), provider pins.
+the planning provider (`planning.provider`, default `builtin`), provider pins and
+the openspec workflow schema (`providers.openspec.schema`, default `spec-driven`).
 Canonical format: `references/state-schema.md`, section 3a; copyable example:
 `harnesses/config.example.yaml`; provider resolution: `providers/index.md`, rule 3.
 The file is absent → all settings take the defaults recorded in the Skill files.
