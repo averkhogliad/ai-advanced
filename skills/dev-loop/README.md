@@ -20,6 +20,7 @@ and enforces the specialization precondition in every session.
 | `providers/` | Planning provider registry and contracts: `builtin`, `openspec` (`tracker`, `custom` planned) |
 | `roles/` | Loop process role contracts: Orchestrator, Planner, Coder, Reviewer, Integration Agent, Gate QA |
 | `references/` | Canonical sources: state schema (WAL), state machine, agent contracts, git lifecycle |
+| `scripts/` | Node process tooling: `watchdog.mjs` — cycle liveness ticker (+ `watchdog.smoke.mjs`); started by Orchestrator as a background process (`state-schema.md`, section 4a) |
 | `harnesses/` | Command registration stubs per harness (`opencode/`, `claude/`); install and uninstall — `harnesses/README.md`; config example — `harnesses/config.example.yaml` |
 
 ## Project configuration

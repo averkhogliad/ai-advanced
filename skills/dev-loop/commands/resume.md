@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `dev-loop-command-resume`
-- version: 1
+- version: 2
 - owner: Orchestrator
 - scope: behavior of the resuming command `/dev-loop resume`
 - required: `../references/state-schema.md`, `../references/state-machine.md`, `../references/agent-contracts.md`
@@ -21,7 +21,9 @@ notification formats — `index.md`.
    events; if needed the plan is reassembled by Planner (vN+1). Blockers remain with no
    executable tasks → reject with the list.
 3. Status → RUNNING (for PAUSED — `paused_from` RUNNING/GATE; from BLOCKED always
-   RUNNING).
+   RUNNING). Remove a stale `watchdog.stop` if present (resume after a forced stop of
+   the previous process), then start the watchdog per the Running rules
+   (`state-schema.md`, section 4a; `roles/orchestrator.md`, 5a).
 4. Incomplete tasks: status RUNNING preserved, iteration preserved. New coder sessions,
    input — the full `coder-rN.md` of the current attempt (resume of the same attempt).
 5. Event RESUMED, notification: resumed tasks, blockers, gate round.

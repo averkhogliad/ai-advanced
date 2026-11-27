@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `loop-orchestrator`
-- version: 5
+- version: 6
 - required: `../commands/index.md`, `../references/state-schema.md`
 - references: `../references/state-machine.md`, `../references/git-lifecycle.md`, `../references/agent-contracts.md`, `../workflows/dev-loop.md`
 - related: `../roles/planner.md`
@@ -35,7 +35,9 @@ mandatory extent (SKILL.md, section 3, rule 7).
 5. Starting and stopping agents; managing independent sessions. At launch, pass each
    subagent the absolute `execution_dir`, the session seq, and the paths of the
    attempt's files (`task.md`, `<role>-rN.md`, `<role>-rN-s<seq>.progress.md`,
-   `<role>-rN-s<seq>.state.yaml`). Heartbeat checks against
+   `<role>-rN-s<seq>.state.yaml`). Write the dispatch record of the launched session
+   (`dispatch.json` / `gate/dispatch-qa.json` / `gate/dispatch-reviewer.json`,
+   `agent-contracts.md`, section 12, rule 2) in the same step. Heartbeat checks against
    `*-rN-s<active-seq>.state.yaml` run between task calls; while a harness task call
    is in flight, Orchestrator is suspended and cannot poll — a session that returns
    without a Report (Aborted, cancel, harness failure) is handled by the interrupted
@@ -43,6 +45,16 @@ mandatory extent (SKILL.md, section 3, rule 7).
    from facts (system clock, stale `last_heartbeat`, worktree state), then an
    infra-retry with a fresh session. Append loop-lifecycle events to
    `.execution/loop-log.md` on each cycle status change.
+
+5a. Watchdog: entering RUNNING (start or resume) starts the watchdog process
+   `scripts/watchdog.mjs` as a background process of this session
+   (`state-schema.md`, section 4a) — best effort, its failure degrades to the reactive
+   protocol above and never halts the cycle. A watchdog completion (exit code + JSON
+   report, `agent-contracts.md`, section 12) is a wake-up, not a decision: run the
+   standard liveness audit over the named child's state files, confirm or reject the
+   anomaly, route by `state-machine.md`, section 5.2. On every other wake-up
+   (subagent completion, user message) audit heartbeats of all dispatched-but-still-
+   running sessions — the cheap check piggybacks on the natural wake-up.
 6. Git mechanics: branches, worktree, staged squash-merge, cleanup
    (`../references/git-lifecycle.md`).
 7. Collecting reports, routing blockers by the table (`state-machine.md`, section 7.3).

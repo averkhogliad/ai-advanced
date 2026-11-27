@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `dev-loop-state-schema`
-- version: 4
+- version: 5
 - owner: Orchestrator
 - scope: storage layout, state.yaml schema, log.md format, write and recovery protocol
 - required: none
@@ -26,9 +26,12 @@ mandatory loading follows `../SKILL.md`, section 4.
       v1.md                    # previous plan versions
     state.yaml                 # current state, not history
     log.md                     # append-only event journal (WAL) of this cycle
+    dispatch.json              # Orchestrator: Planner session dispatch record (stem "planner")
+    watchdog.stop              # Orchestrator: stop marker; consumed (deleted) by the watchdog on read
     tasks/
       <task-id>/
         task.md                # subtask statement: requirement, dependencies, acceptance criteria. Static
+        dispatch.json          # Orchestrator: dispatch record of the launched session (refreshed on re-entry)
         coder-r1.md            # coder attempt 1; mandatory Report section (authoritative, attempt-scoped)
         coder-r1-s1.progress.md   # coder attempt 1, session 1; append-only step log (observability)
         coder-r1-s1.state.yaml    # coder attempt 1, session 1; micro-state + heartbeat (liveness)
@@ -46,6 +49,7 @@ mandatory loading follows `../SKILL.md`, section 4.
       qa-r1.md                 # final QA, round 1 (attempt-scoped)
       qa-r1-s1.progress.md
       qa-r1-s1.state.yaml
+      dispatch-qa.json         # Orchestrator: Gate QA dispatch record (stem "qa-rN", session)
       reviewer-r1.md           # final Gate Reviewer, round 1
       reviewer-r1-s1.progress.md
       reviewer-r1-s1.state.yaml
@@ -217,6 +221,12 @@ CANCEL_REQUEST, FORCED_STOP, SESSION_INTERRUPTED, PLAN_UPDATED, TASK_UPDATED,
 TRANSITION, INFRA_RETRY, BLOCKER_REPORTED, UNBLOCK, GATE_ROUND, GATE_RESULT, PAUSED,
 RESUMED, CANCELLED, GIT_OP, RECOVERY, ROLLBACK, RECOVERY_FAILED.
 
+Optional event: `WATCHDOG_STOPPED` — the watchdog process stopped
+(`agent-contracts.md`, section 12): reason from its JSON report (silent stop
+conditions, max lifetime). Watchdog lifecycle is not a cycle state event; an exit-2
+report is processed as a wake-up through the standard audit events
+(`SESSION_INTERRUPTED`, `INFRA_RETRY`), not as a `WATCHDOG_*` event.
+
 `SESSION_INTERRUPTED` — an active agent session ended without a Report and without the
 stop protocol (Aborted, external cancel, harness failure). Detail: session seq, how it
 ended, elapsed time (system clock vs the session start event), `last_heartbeat` age of
@@ -227,11 +237,53 @@ the subsequent INFRA_RETRY.
 `event_id` — a monotonic integer counter within the cycle: `last_applied_event_id + 1`.
 History in log.md is not edited or deleted.
 
-Timestamp rule: every `<ISO-8601>` timestamp in log.md is taken from the actual system
-clock at the moment of writing the entry (output of `date -u` or an equivalent command
-run by the writer in the same step). Estimating, reconstructing, or copying a time from
-memory is prohibited: a fabricated timestamp is a protocol defect and invalidates the
-entry as WAL evidence.
+Timestamp protocol: every `<ISO-8601>` timestamp in log.md is taken from the actual
+system clock at the moment of writing the entry, in ISO-8601 UTC with the `Z` suffix
+(`YYYY-MM-DDTHH:mm:ssZ`). The stamp is generated with exactly one of the prescribed
+commands run by the writer in the same step:
+
+| Runtime | Command |
+|---|---|
+| node | `new Date().toISOString()` |
+| PowerShell 5.1/7+ | `[DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ')` — the `-AsUtc` switch is prohibited: PowerShell 7+ only |
+| POSIX shell | `date -u +%Y-%m-%dT%H:%M:%SZ` |
+
+No timezone offsets (`+03:00`), no placeholder values (`00:00:00Z` written before the
+actual moment), no estimating, reconstructing, or copying a time from memory: any of
+these is a protocol defect that invalidates the entry as WAL evidence. Same rule applies
+to `last_heartbeat` and every timestamp in progress/state files (`agent-contracts.md`,
+section 11, rule 6). Liveness monitoring reads file mtimes as the primary signal and
+therefore survives malformed stamps; the stamp itself stays mandatory for report
+evidence comparisons.
+
+## 4a. Watchdog protocol
+
+The watchdog (`scripts/watchdog.mjs`, node stdlib) is a background process of the
+Orchestrator session: while the cycle is RUNNING or GATE it periodically audits the
+liveness of dispatched child sessions and exits with a JSON report
+(`agent-contracts.md`, section 12). In a healthy state it prints nothing; an anomaly
+wake-up triggers the standard interrupted-session audit, never an automatic decision.
+
+Rules:
+
+1. Start: entering RUNNING (cycle start or resume). `node <skill-dir>/scripts/watchdog.mjs
+   --dir <execution_dir> [--first-sec 120] [--timeout-min <budget.heartbeat_timeout_min>]
+   [--max-lifetime-sec 21600] [--stop-file <execution_dir>/watchdog.stop]` — defaults:
+   first heartbeat 120 s, heartbeat timeout from `state.yaml` (`budget.heartbeat_timeout_min`,
+   fallback 7), poll 15 s, max lifetime 6 h. Started best-effort: an unavailable node or a
+   failed start is recorded in `log.md` (detail of the next event) and the cycle continues
+   on the reactive protocol — the watchdog never becomes a prerequisite.
+2. The watchdog deletes `watchdog.stop` on read (its own only write). The stop file is a
+   signal, not a cycle state change.
+3. GATE runs under the same watchdog: gate sessions carry dispatch records
+   (`agent-contracts.md`, section 12, rule 2).
+4. Dispatch records are written (or refreshed) by Orchestrator at every session launch —
+   before or immediately after the launch, in the same WAL step family. A launch without
+   a dispatch record is an Orchestrator defect.
+5. The watchdog is not a cycle participant: no `tasks[]` entry, no status, no session;
+   its lifecycle lives in `log.md` details and, on stop, in the optional
+   `WATCHDOG_STOPPED` event.
+6. Thresholds are process tuning, not planning: changing them needs no plan version.
 
 ## 5. Write protocol (WAL)
 
@@ -274,7 +326,7 @@ integrity check reduces to comparing `state.yaml` with `log.md` and verifying
 
 | File | Owner |
 |---|---|
-| `state.yaml`, `log.md`, `index.md`, `loop-log.md`, `plan-history/`, `task.md` | Orchestrator |
+| `state.yaml`, `log.md`, `index.md`, `loop-log.md`, `plan-history/`, `task.md`, `dispatch.json`, `dispatch-*.json`, `watchdog.stop` | Orchestrator |
 | `plan.md` — content | Planner |
 | `plan.md` — lifecycle (creation, archiving, `plan_version`) | Orchestrator |
 | `coder-rN.md`, `coder-rN-s*.progress.md`, `coder-rN-s*.state.yaml` | Coder of the current attempt |

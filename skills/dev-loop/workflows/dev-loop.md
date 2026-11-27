@@ -74,8 +74,10 @@ The dispatch loop is explicit: STEP_01 → STEP_02 repeat until an exit conditio
      working branch and a worktree (`git-lifecycle.md`, sections 1–2); `task.md` from
      the plan; transition READY → RUNNING (`iteration` = 1, `infra_retries` = 0);
      launch a Coder session with the replay context (`agent-contracts.md`, section 3).
+  4. Write the dispatch record (`agent-contracts.md`, section 12, rule 2) and, at
+     workflow entry, start the watchdog (`state-schema.md`, section 4a; `roles/orchestrator.md`, 5a).
 - Check: every transition by WAL; the specialization file exists; the branch and
-  worktree exist; `task.md` is created.
+  worktree exist; `task.md` is created; the dispatch record exists.
 - Transitions:
   - candidates launched or active tasks exist → STEP_02
   - no executable tasks, all incomplete are BLOCKED → STEP_07
@@ -93,6 +95,9 @@ The dispatch loop is explicit: STEP_01 → STEP_02 repeat until an exit conditio
   4. **Session died without a Report / tool unavailable** → infra-retry:
      `infra_retries` < 2 → restart the session, status RUNNING, iteration unchanged,
      INFRA_RETRY event; cap exhausted → task BLOCKED, category EXTERNAL → STEP_06.
+     A watchdog exit-2 report (`agent-contracts.md`, section 12) enters the same route:
+     wake-up → liveness audit → confirmed `SESSION_INTERRUPTED` + INFRA_RETRY;
+     the watchdog itself never decides.
 - Transitions: after handling all available reports → STEP_01.
 
 ### STEP_03 — Task review

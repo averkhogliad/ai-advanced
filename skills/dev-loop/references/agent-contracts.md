@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `dev-loop-agent-contracts`
-- version: 5
+- version: 6
 - owner: Orchestrator
 - scope: input and output data formats of Dev Loop participants
 - required: none
@@ -367,10 +367,40 @@ Rules:
    before stopping.
 5. The agent does not edit these files for other attempts, other sessions, or other
    roles.
-6. Every timestamp in progress/state files is taken from the actual system clock
-   (`date -u` or equivalent) at the moment of the write. Estimating or generating a
-   time is prohibited — same rule as the cycle WAL (`state-schema.md`, section 4).
+6. Every timestamp in progress/state files is taken from the actual system clock at the
+   moment of the write, in ISO-8601 UTC with the `Z` suffix (`YYYY-MM-DDTHH:mm:ssZ`,
+   "UTC protocol"). Generating the stamp with one of the prescribed commands
+   (`state-schema.md`, section 4, Timestamp protocol) is mandatory; any other format —
+   offsets (`+03:00`), placeholder values, a time estimated or copied from memory — is a
+   contract defect: the defect gets recorded (remark in the report / wake-audit note), it
+   is never silently rewritten.
 7. A session that ended without the stop signal (Aborted, hang, harness failure) leaves
    its files as-is: the stale `last_heartbeat` is the incident evidence for
    `SESSION_INTERRUPTED`; rewriting or "completing" the files of a dead session is
    prohibited.
+
+## 12. Watchdog report (Orchestrator input)
+
+`scripts/watchdog.mjs` — a background process of the Orchestrator session, not a cycle
+participant. In a healthy state it prints nothing. The harness delivers its completion
+(exit code + stdout) to the Orchestrator session as an ordinary wake-up. It never edits
+cycle files of others; the stop file is the only file it may delete (`state-schema.md`,
+section 4a). Output: exactly one JSON line.
+
+| Exit | stdout | Meaning | Orchestrator handling |
+|---|---|---|---|
+| 0 | `{"reason": "plan_completed\|plan_paused\|plan_blocked\|plan_cancelled\|stopped\|max_lifetime"}` | silent stop | lifecycle line in `log.md` (optional `WATCHDOG_STOPPED`); restart on resume per `../commands/resume.md` |
+| 2 | `{"reason": "heartbeat_stale\|first_heartbeat_missing", "child": ..., "detail": ..., "elapsed_ms": ...}` | liveness anomaly | wake-up, not a decision: run the standard liveness audit over the named child's `*-s<seq>.state.yaml` facts (`state-machine.md`, section 5.2); confirmed → `SESSION_INTERRUPTED` + INFRA_RETRY routing; not confirmed → continue, record the false positive in the wake audit |
+| 3 | `{"reason": "watchdog_error", "detail": ...}` | operating failure | continue on the reactive protocol (between-calls checks); fix the operating condition (paths, thresholds) before the next dispatch |
+
+Rules:
+
+1. The watchdog is instrumentation: its report is evidence for the standard audit, never
+   an automatic `SESSION_INTERRUPTED`.
+2. `dispatch[-role].json` — an Orchestrator-owned dispatch record written at every
+   session launch and refreshed on each re-entry (a fresh `at`):
+   `{ "at": <UTC Z>, "stem": "<role>-rN", "session": <seq> }`. Gate round:
+   `gate/dispatch-qa.json` and `gate/dispatch-reviewer.json`; Planner:
+   `<plan-id>/dispatch.json` with stem `planner`.
+3. A missing or failed watchdog does not halt the cycle (degrade): the Orchestrator
+   continues the reactive between-calls checks.

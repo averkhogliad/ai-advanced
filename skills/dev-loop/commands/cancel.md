@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `dev-loop-command-cancel`
-- version: 1
+- version: 2
 - owner: Orchestrator
 - scope: behavior of the terminating command `/dev-loop cancel`
 - required: `../references/state-schema.md`, `../references/git-lifecycle.md`
@@ -14,9 +14,11 @@
 Preconditions: cycle exists, status is not CANCELLED and not COMPLETED. Shared command
 rules and notification formats — `index.md`.
 
-1. Event CANCEL_REQUEST.
-2. Stop agents: as in `/dev-loop pause`, the same timeout. From PLANNED there are no
-   agent sessions; only the cycle structure is removed.
+1. Event CANCEL_REQUEST. Immediately create `watchdog.stop` in `execution_dir`
+   (`state-schema.md`, section 4a) — the watchdog exits on its first poll; or self-stops
+   on the CANCELLED status.
+2. Stop agents: as in `/dev-loop pause`, the same timeout (pause.md step 2). From
+   PLANNED there are no agent sessions; only the cycle structure is removed.
 3. Do not start new Git operations; complete started ones.
 4. Preserve uncommitted changes: WIP commit into the task branch — by the coder on
    stop, otherwise by Orchestrator on cleanup. Do not lose uncommitted changes.
