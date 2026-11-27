@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `dev-loop-planning-providers`
-- version: 2
+- version: 3
 - owner: Orchestrator
 - scope: registry and resolution rules of planning providers
 - required: none
@@ -29,7 +29,9 @@ against this table before using a provider file.
    `../references/agent-contracts.md` and `../roles/planner.md` — atomic tasks with
    ID, requirement, expected result, acceptance criteria, dependencies, `areas`,
    complexity estimate, executor specialization, traceability to the original
-   requirements. The Loop does not know the source format of the plan.
+   requirements. The Loop does not know the source format of the plan. Every
+   `plan.md` passes the quality checklist (`../references/agent-contracts.md`,
+   section 13) before PLAN_READY.
 3. Resolution: `planning.provider` from `dev-loop/config.yaml`
    (`../references/state-schema.md`, section 3a). File or key absent → the default
    of the key from `../references/config.defaults.yaml`. Unknown id → reject the
@@ -37,8 +39,10 @@ against this table before using a provider file.
 4. The provider's own tooling settings live with the provider (for example
    `openspec/config.yaml` for the openspec CLI); the Loop does not read or duplicate
    them.
-5. A provider's validation gate is blocking: a failed gate → Planner rework within
-   PLANNING; after 2 failed attempts the cycle is BLOCKED with the category per the
-   cause (`../commands/plan.md`).
+5. Gates are blocking: the provider's own validation gate and the plan quality
+   checklist (`../references/agent-contracts.md`, section 13) — each independently:
+   a failed gate → Planner rework within PLANNING; after 2 failed attempts (per
+   gate) the cycle is BLOCKED with the category per the cause
+   (`../commands/plan.md`).
 6. A new provider: add a row, create the file with the contract sections
    (Input / Preconditions / Flow / Output / Refusals), set status `implemented`.

@@ -10,7 +10,7 @@ description: >
   Skill owns the process only.
 license: MIT
 compatibility: opencode
-version: 7
+version: 8
 status: approved
 metadata:
   layer: project
@@ -157,7 +157,7 @@ profile. It does not recursively load documents found through `references:` or
 
 | Request | Required | Not loaded by default |
 |---|---|---|
-| A workflow listed in `workflows/index.md` (code review, bugfix, security review, feature) | `workflows/index.md`, the resolved workflow file, project Rules and Specs relevant to the workflow, the competences named in the workflow's metadata per the session role-routing rule | Loop cycle documents: `workflows/dev-loop.md`, everything under `commands/`, `providers/`, `roles/`, `references/` except what the workflow itself requires |
+| A workflow listed in `workflows/index.md` (code review, bugfix, security review, feature, statement preparation) | `workflows/index.md`, the resolved workflow file, project Rules and Specs relevant to the workflow, the competences named in the workflow's metadata per the session role-routing rule | Loop cycle documents: `workflows/dev-loop.md`, everything under `commands/`, `providers/`, `roles/`, `references/` except what the workflow itself requires |
 
 Session process workflows are not part of the Dev Loop cycle: no `.execution/` state,
 no Loop commands and roles. Invocation is the user's request text; no harness stubs.

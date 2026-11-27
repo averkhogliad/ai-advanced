@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `dev-loop-command-plan`
-- version: 2
+- version: 3
 - owner: Orchestrator
 - scope: behavior of the planning-only command `/dev-loop plan`
 - required: `../references/state-schema.md`, `../references/state-machine.md`, `../providers/index.md`, and the file of the resolved provider in `../providers/`
@@ -34,12 +34,12 @@ a reason; step 2 is not performed.
 |---|---|---|---|
 | 1 | Registry: does an active cycle exist? Yes → reject: plan_id + link to `/dev-loop status`. No → step 2 | Orchestrator | — |
 | 2 | Organizational Readiness Check, same as `/dev-loop exec` step 2, except worktree creation is not required | Orchestrator | Failure → report with the list of unresolved items; cycle is not created |
-| 3 | Substantive Readiness Check, same as `/dev-loop exec` step 3 (`exec.md`) | Planner | Material gaps → a list of clarifications to the user; cycle is not created |
+| 3 | Substantive Readiness Check with clarification rounds, same as `/dev-loop exec` step 3 (`exec.md`): material gaps → clarifying questions in rounds (at most 3), answers recorded into the statement draft; remaining gaps after the cap → explicit "as is" decision of the user | Planner | Gaps closed or accepted "as is" → step 4; refused → cycle is not created |
 | 4 | Create `.execution/<plan-id>/` (state.yaml status READY, log.md, index.md entry), event READINESS_PASSED; fix `planning_provider` in state.yaml (step 7 resolution) | Orchestrator | — |
 | 5 | Approval request: show the final task statement (goal, result, criteria, risks and mitigations), wait for explicit consent | Orchestrator | Refusal → delete the cycle structure, APPROVAL_DENIED notification. Cycle is not created |
 | 6 | Approval received → event APPROVAL, status PLANNING | Orchestrator | — |
 | 7 | Resolve the planning provider per `../providers/index.md`, rule 3. Unknown provider id → reject with the reason; the structure is deleted | Orchestrator | — |
-| 8 | Execution Plan into `plan.md` by the contract of the resolved provider (`../providers/index.md`); the provider gate (for example `openspec validate`) is blocking — a failed gate → Planner rework within PLANNING; after 2 failed attempts → BLOCKED with the category per the cause | Planner | Problem requiring the user → step 9; plan ready → step 10 |
+| 8 | Execution Plan into `plan.md` by the contract of the resolved provider (`../providers/index.md`); then the plan quality checklist (`../references/agent-contracts.md`, section 13) — blocking. The provider's own gate (for example `openspec validate`) and the checklist are both blocking, neither replaces the other: a failed check → Planner rework within PLANNING; after 2 failed attempts (per gate) → BLOCKED with the category per the cause | Planner | Problem requiring the user → step 9; plan ready → step 10 |
 | 9 | Status BLOCKED, notification with the reason | Orchestrator | User decision → `/dev-loop resume` |
 | 10 | PLAN_READY notification (plan, subtasks, dependencies, parallelization); status PLANNED. Stop | Orchestrator | Continuation — `/dev-loop exec` |
 
@@ -50,11 +50,22 @@ all of it starts only in `/dev-loop exec`. A cycle in `PLANNED` holds no Git res
 besides the repository itself; `/dev-loop pause` does not apply to it (no active
 agents), `/dev-loop cancel` and `/dev-loop status` do.
 
+## Plan revision before execution (status PLANNED)
+
+User remarks to the plan after PLAN_READY and before `/dev-loop exec` are a plan
+revision, not a blocker: Planner amends the plan by the versioning protocol
+(`../references/state-schema.md`, section 2), the status stays PLANNED, PLAN_UPDATED
+event, PLAN_READY notification with the change summary. Material changes to
+requirements, goals, scope, or acceptance criteria are not remarks — they route as
+PLAN blockers and require a new Approval.
+
 ## Blocking rules
 
 A problem found by Planner during planning is routed exactly as in `/dev-loop exec`
 step 8: status BLOCKED, notification, user decision via `/dev-loop resume`. Provider
-gate failures do not create task blockers (there are no tasks yet); the rework counter
-for the gate is 2, after which the cycle is BLOCKED with the category per the cause:
-PLAN — the statement cannot be planned; EXTERNAL — the provider's tooling (for
-example, the openspec CLI or the `openspec/` directory is unavailable).
+gate and checklist failures do not create task blockers (there are no tasks yet); the
+rework counter is 2 per gate (the provider's own gate and the plan quality checklist of
+`../references/agent-contracts.md`, section 13), after which the cycle is BLOCKED with
+the category per the cause: PLAN — the statement cannot be planned; EXTERNAL — the
+provider's tooling (for example, the openspec CLI or the `openspec/` directory is
+unavailable).

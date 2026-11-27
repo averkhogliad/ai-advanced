@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `loop-planner`
-- version: 6
+- version: 7
 - required: `../references/state-schema.md`, `../references/state-machine.md`, `../references/agent-contracts.md`
 - references: `../references/git-lifecycle.md`, `../providers/index.md`
 - related: `../commands/index.md`, `../roles/orchestrator.md`
@@ -27,7 +27,21 @@ profile owns their mandatory extent (SKILL.md, section 3, rule 7).
 1. Analyze the original task statement: completeness, consistency, unambiguity.
 2. Verify presence of: goal, requirements, expected result, acceptance criteria,
    constraints, risks, explicit non-goals — what is deliberately out of scope.
-3. Material gaps — a list of clarifications to the user. The cycle is not started.
+3. Material gaps — clarifying questions to the user, in rounds (at most 3). Each
+   round's question list builds on the previous answers; the answers are recorded
+   into the statement draft. After the cap, the remaining gaps are shown with an
+   explicit "as is" decision request: the user either accepts the statement with the
+   open questions recorded in it, or the cycle is not created. A gap is never
+   resolved by guessing.
+
+### At PLANNED — plan revision on user remarks
+
+User remarks to the plan after PLAN_READY and before `/dev-loop exec` are a plan
+revision, not a blocker: amend the plan by the versioning protocol
+(`../references/state-schema.md`, section 2), status stays PLANNED, PLAN_UPDATED
+event, PLAN_READY notification with the change summary. Material changes to
+requirements, goals, scope, or acceptance criteria are not remarks — they route as
+PLAN blockers with a new Approval.
 
 ### After Approval (PLANNING)
 
@@ -46,6 +60,10 @@ profile owns their mandatory extent (SKILL.md, section 3, rule 7).
 4. Traceability of tasks to the original requirements.
 5. Identify potential task conflicts.
 6. Plan into `plan.md`; notify Orchestrator to send the PLAN_READY notification.
+7. Before PLAN_READY the plan passes the quality checklist
+   (`../references/agent-contracts.md`, section 13) — blocking; a failed check is
+   fixed in the plan; after 2 failed passes the cycle is BLOCKED with the category
+   per the cause (`../commands/plan.md`, Blocking rules).
 
 The plan does not include: new requirements, goals, or scope beyond the approved
 statement; solutions for areas outside the change; implementation details owned by

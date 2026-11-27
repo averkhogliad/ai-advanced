@@ -20,7 +20,7 @@ and enforces the specialization precondition in every session.
 | Path | Purpose |
 |---|---|
 | `SKILL.md` | Canonical loading policy, per-operation and per-role profiles |
-| `workflows/` | Loop algorithms (`dev-loop.md` — cycle, `batch-loop.md` — batch outer loop) and session process workflows — code review, bugfix, security review, feature (registry `index.md`) |
+| `workflows/` | Loop algorithms (`dev-loop.md` — cycle, `batch-loop.md` — batch outer loop) and session process workflows — code review, bugfix, security review, feature, statement preparation (registry `index.md`) |
 | `commands/` | Cycle commands: registry, shared rules, notification formats (`index.md`); behavior per file (`exec.md`, `plan.md`, `batch.md`, `status.md`, `pause.md`, `resume.md`, `cancel.md`) |
 | `providers/` | Planning provider registry and contracts: `builtin`, `openspec` (`tracker`, `custom` planned) |
 | `roles/` | Loop process role contracts: Orchestrator, Planner, Coder, Reviewer, Integration Agent, Gate QA |

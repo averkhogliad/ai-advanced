@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `dev-loop-agent-contracts`
-- version: 6
+- version: 7
 - owner: Orchestrator
 - scope: input and output data formats of Dev Loop participants
 - required: none
@@ -404,3 +404,37 @@ Rules:
    `<plan-id>/dispatch.json` with stem `planner`.
 3. A missing or failed watchdog does not halt the cycle (degrade): the Orchestrator
    continues the reactive between-calls checks.
+
+## 13. Execution Plan (`plan.md`) — quality checklist
+
+Owner of the plan quality bar. Every provider's `plan.md` passes this checklist before
+PLAN_READY. The check is blocking (`../providers/index.md`, rule 5): a failed check →
+Planner rework within PLANNING; after 2 failed attempts the cycle is BLOCKED with the
+category per the cause (`../commands/plan.md`, Blocking rules).
+
+Checks:
+
+1. Statement section present: the approved task statement verbatim — goal,
+   requirements, expected result, acceptance criteria, constraints, risks,
+   non-goals.
+2. Atomicity: every task produces an observable change, not a work volume; a task
+   that cannot be verified on its own is a decomposition defect.
+3. Coverage: every requirement maps to at least one task; the negative scope — what
+   must not change — is carried by at least one task's acceptance criteria or
+   recorded as an explicit constraint.
+4. Acceptance criteria: checkable in all required states (error, empty, boundary,
+   degraded where applicable), not only the happy path; each criterion is verifiable
+   by a test or an inspection.
+5. Dependencies: the graph is acyclic; every `depends_on` references an existing task
+   id.
+6. Areas: each task lists affected areas; potentially conflicting areas across
+   parallel tasks are identified explicitly.
+7. Executor specialization: each task's domain attribute is present and valid
+   (backend/frontend), resolvable per the session role-routing rule.
+8. Traceability: a task → requirement link for every task; nothing outside the
+   approved statement is planned.
+
+A failed check is recorded with the exact item; the rework fixes the plan, not the
+checklist. The checklist validates the Loop's projection `plan.md`; the provider's
+own gate (for example `openspec validate`) validates the provider's artifacts — both
+are blocking, neither replaces the other.

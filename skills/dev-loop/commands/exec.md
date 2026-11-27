@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `dev-loop-command-exec`
-- version: 1
+- version: 2
 - owner: Orchestrator
 - scope: behavior of the cycle-start command `/dev-loop exec` and of the continuation branch from `PLANNED`
 - required: `../references/state-schema.md`, `../references/state-machine.md`, `../references/git-lifecycle.md`
@@ -26,11 +26,11 @@ step 2 is not performed.
 |---|---|---|---|
 | 1 | Registry: does an active cycle exist? No → step 2. A cycle in status PLANNED → continuation branch (below). Any other status → reject: plan_id + link to `/dev-loop status` | Orchestrator | — |
 | 2 | Organizational Readiness Check: repository accessible; git correct; working dir and branch determined; no uncommitted changes; `worktrees_root` available for worktree creation; `.execution/` writable | Orchestrator | Failure → report with the list of unresolved items; cycle is not created |
-| 3 | Substantive Readiness Check: goal, requirements, result, acceptance criteria, constraints, risks — complete and consistent | Planner | Material gaps → a list of clarifications to the user; cycle is not created |
+| 3 | Substantive Readiness Check with clarification rounds: goal, requirements, result, acceptance criteria, constraints, risks, non-goals — complete and consistent. Material gaps → clarifying questions to the user in rounds (at most 3), answers recorded into the statement draft; gaps remaining after the cap → explicit "as is" decision: the user accepts the statement with the open questions recorded in it, or the cycle is not created (`../roles/planner.md`, Readiness stage) | Planner | Gap closed → step 4; refused or "as is" declined → cycle is not created |
 | 4 | Create `.execution/<plan-id>/` (state.yaml status READY, log.md, index.md entry), event READINESS_PASSED | Orchestrator | — |
 | 5 | Approval request: show the final task statement (goal, result, criteria, risks and mitigations), wait for explicit consent | Orchestrator | Refusal → delete the cycle structure, APPROVAL_DENIED notification. Cycle is not created |
 | 6 | Approval received → event APPROVAL, status PLANNING | Orchestrator | — |
-| 7 | Execution Plan into `plan.md` by the planning provider resolved from `dev-loop/config.yaml` (registry and contracts: `../providers/index.md`; the resolved provider is fixed in `state.yaml` as `planning_provider`) | Planner | Problem requiring the user → step 8; plan ready → step 9 |
+| 7 | Execution Plan into `plan.md` by the planning provider resolved from `dev-loop/config.yaml` (registry and contracts: `../providers/index.md`; the resolved provider is fixed in `state.yaml` as `planning_provider`); then the plan quality checklist (`../references/agent-contracts.md`, section 13) — blocking together with the provider's own gate | Planner | Problem requiring the user → step 8; plan ready → step 9 |
 | 8 | Status BLOCKED, notification with the reason | Orchestrator | User decision → `/dev-loop resume` |
 | 9 | Create the working branch `exec/<plan-id>`; status RUNNING; PLAN_READY notification (plan, subtasks, dependencies, parallelization, number of coders) | Orchestrator | Then — Workflow `../workflows/dev-loop.md` |
 

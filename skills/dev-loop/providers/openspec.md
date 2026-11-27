@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `dev-loop-provider-openspec`
-- version: 3
+- version: 4
 - owner: Planner
 - scope: the openspec planning provider — change artifacts via the openspec CLI,
   compiled into `plan.md`
@@ -54,6 +54,10 @@ The provider uses the CLI directly; openspec-related skills are not loaded.
    complexity estimate, executor specialization; traceability to the change's
    requirements. Compilation preserves the artifact texts as the source; `plan.md`
    is the Loop-internal projection, artifacts remain in the change directory.
+5. Gate (second, blocking together with step 3): the compiled `plan.md` passes the
+   plan quality checklist (`../references/agent-contracts.md`, section 13). The CLI
+   gate validates the artifacts; the checklist validates the projection — neither
+   replaces the other.
 
 ## Output
 
