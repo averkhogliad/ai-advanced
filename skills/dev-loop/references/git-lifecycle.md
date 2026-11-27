@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `dev-loop-git-lifecycle`
-- version: 1
+- version: 2
 - owner: Orchestrator
 - scope: branching, worktree, WIP commits, integration, pause/cancel, Git-operation safety
 - required: none
@@ -57,6 +57,19 @@ Rules:
 
 The order is mandatory. The working branch receives only verified commits.
 
+Preconditions — both checked before step 1; not satisfied → no staging, `GIT_OP` event
+with the reason, routing by blocker classification:
+
+1. Staging is empty and consistent with the cycle state: `git diff --cached` is empty
+   and `git status --porcelain=v1` shows nothing outside the cycle's known resources.
+   Staging is never "mixed with": a foreign or half-finished staging area is reset or
+   escalated before a new task's squash-merge starts.
+2. The task's review verdict exists on file and reads `verdict: pass`
+   (`tasks/<task-id>/reviewer-rN.md`, Report section). Staging without a pass verdict is
+   a process defect. The `GIT_OP` event of the staging — and of the commit — carries
+   `verdict_ref: tasks/<task-id>/reviewer-rN.md`: the WAL keeps the permission trace to
+   the exact verdict.
+
 1. `git merge --squash <task-branch>` in the working branch: changes are staged, no
    commit.
 2. Conflict: the task stays in `INTEGRATION`, launch Integration Agent (contract —
@@ -70,7 +83,8 @@ The order is mandatory. The working branch receives only verified commits.
    sections of tasks whose areas overlap. A full re-pass of the task's code is not
    performed.
 7. Review pass: commit into the working branch — `git commit`, message
-   `[<task-id>] <title>`, body: link to the plan, attempt number, review verdict. Task
+   `[<task-id>] <title>`, body: link to the plan, attempt number, review verdict
+   (the `GIT_OP` event carries the same `verdict_ref` as the staging). Task
    `INTEGRATED → DONE`.
 8. Review fail: staged reset, task `INTEGRATED → REWORK` by the route in
    `state-machine.md`. No commit was made, the working branch is clean.
@@ -111,6 +125,8 @@ review.
 4. Resource deletion — only per the list in state.yaml and only after a recorded event
    in log.md.
 5. Every Git operation by Orchestrator ends with a `GIT_OP` event: what, on what, result.
+   Integration staging and task-branch commits additionally carry `verdict_ref`
+   (section 4).
 6. `push` is not performed at any stage; work is strictly local.
 7. Other parallel changes do not enter a task's commit: work is done in an isolated
    worktree from the branch point.

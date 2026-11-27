@@ -122,6 +122,13 @@ The dispatch loop is explicit: STEP_01 → STEP_02 repeat until an exit conditio
 ### STEP_05 — Integration
 
 - Actor: Orchestrator; Integration Agent on conflict
+- Preconditions, checked before action 1 (`git-lifecycle.md`, section 4); not met →
+  no staging, `GIT_OP` event with the reason, routing by blocker classification:
+  1. Staging is empty and the tree matches the cycle state (no foreign staged changes
+     to mix the merge into).
+  2. The task's review verdict `verdict: pass` exists on file —
+     `tasks/<ID>/reviewer-rN.md`. Staging without it is a process defect; the
+     `GIT_OP` of staging and of the commit carries `verdict_ref` to that file.
 - Actions (strictly per `git-lifecycle.md`, section 4):
   1. Staged squash-merge of the task branch.
   2. Conflict → Integration Agent in a separate session: `resolved` → repeat the merge,
@@ -131,9 +138,9 @@ The dispatch loop is explicit: STEP_01 → STEP_02 repeat until an exit conditio
      (STEP_04); PLAN outside authority or iteration limit → BLOCKED (STEP_06).
   5. Green → INTEGRATED.
   6. Integration review (narrow scope, separate Reviewer session): `pass` → commit
-     `[<task-id>] <title>`, DONE, delete the task branch and worktree, GIT_OP event →
-     STEP_01; `fail` → staged reset; Planner triage → REWORK (STEP_04) or BLOCKED
-     (STEP_06).
+     `[<task-id>] <title>`, DONE, delete the task branch and worktree, GIT_OP event
+     with `verdict_ref: tasks/<ID>/reviewer-rN.md` → STEP_01; `fail` → staged reset;
+     Planner triage → REWORK (STEP_04) or BLOCKED (STEP_06).
 - Check: the working branch after step 6 contains only verified commits.
 
 ### STEP_06 — Blocker routing

@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `loop-orchestrator`
-- version: 6
+- version: 7
 - required: `../commands/index.md`, `../references/state-schema.md`
 - references: `../references/state-machine.md`, `../references/git-lifecycle.md`, `../references/agent-contracts.md`, `../workflows/dev-loop.md`
 - related: `../roles/planner.md`
@@ -107,6 +107,12 @@ The `plan.md` content is authored by Planner (`planner.md`).
 4. Does not interpret `status: failed` as readiness for review.
 5. Does not commit or stash the user's changes; does not touch resources outside the
    state.yaml list.
+6. Does not write `log.md` or `loop-log.md` with find/replace editing: journals are
+   append-only via a shell append (`state-schema.md`, section 4, Append mechanics).
+7. Does not stage or commit a task branch without the task's `verdict: pass` on file:
+   the integration preconditions (`git-lifecycle.md`, section 4) — empty staging and
+   the verdict file — are checked before every squash-merge and commit, with
+   `verdict_ref` in the `GIT_OP` event.
 
 ## Professional basis
 

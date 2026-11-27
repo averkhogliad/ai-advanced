@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `dev-loop-state-schema`
-- version: 5
+- version: 6
 - owner: Orchestrator
 - scope: storage layout, state.yaml schema, log.md format, write and recovery protocol
 - required: none
@@ -237,6 +237,15 @@ the subsequent INFRA_RETRY.
 `event_id` — a monotonic integer counter within the cycle: `last_applied_event_id + 1`.
 History in log.md is not edited or deleted.
 
+Append mechanics (both `log.md` and `loop-log.md`): the journal grows **only** by
+appending a new line with an append-only file operation run by the shell
+(`Add-Content` on PowerShell, `>>` / `tee -a` on POSIX) — one line per event, in the
+same action as the state mutation. Find/replace editing of a journal file is
+prohibited: such tools operate on the whole file and give no integrity guarantee for
+the lines already written; the WAL has no "small, repairable" edits. A damaged or
+mistaken line is not rewritten in place — a compensating event is written instead
+(`RECOVERY` / `TRANSITION` with the correction).
+
 Timestamp protocol: every `<ISO-8601>` timestamp in log.md is taken from the actual
 system clock at the moment of writing the entry, in ISO-8601 UTC with the `Z` suffix
 (`YYYY-MM-DDTHH:mm:ssZ`). The stamp is generated with exactly one of the prescribed
@@ -298,8 +307,9 @@ Every state mutation — strictly by steps, without exceptions:
    with the reason, route by the blocker classification.
 5. Write the event to `log.md`: new `event_id` = `last_applied_event_id + 1`.
 6. Write `state.yaml` in full, including `last_applied_event_id` = new id and `updated`.
-7. Re-read `state.yaml`, verify `last_applied_event_id` and the changed fields.
-   Discrepancy — stop, recovery per section 6.
+7. Re-read `state.yaml`, verify `last_applied_event_id` and the changed fields; verify
+   the appended line: the last line of `log.md` contains the `event_id` written in
+   step 5, in the format of section 4. Discrepancy — stop, recovery per section 6.
 
 The order is mandatory: log first, state second. The log entry contains everything
 needed to rebuild state.
