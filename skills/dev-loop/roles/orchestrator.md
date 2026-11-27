@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `loop-orchestrator`
-- version: 7
+- version: 8
 - required: `../commands/index.md`, `../references/state-schema.md`
 - references: `../references/state-machine.md`, `../references/git-lifecycle.md`, `../references/agent-contracts.md`, `../workflows/dev-loop.md`
 - related: `../roles/planner.md`
@@ -77,6 +77,13 @@ mandatory extent (SKILL.md, section 3, rule 7).
     into competence and specialization happens inside the subagent session per the
     session role-routing rule; a resolution failure there is reported by the subagent as
     a Blocker with category EXTERNAL.
+  12. Batch lifecycle (`../commands/batch.md`, `../workflows/batch-loop.md`,
+      `../references/batch-schema.md`): queue snapshot into `.execution/batch.yaml`,
+      one item cycle at a time, per-item finalization into the base branch before the
+      next item, event-driven backlog synchronization on item transitions
+      (`batch-schema.md`, section 6), batch events in `loop-log.md`, archive of the
+      completed batch to `.execution/batch-history/`. At most one active batch at a
+      time — the mirror of the cycle invariant.
 
 ## Input
 
@@ -87,6 +94,9 @@ mandatory extent (SKILL.md, section 3, rule 7).
 
 `state.yaml`, `log.md`, `index.md`, `task.md`, user notifications, and the `plan.md`
 lifecycle: directory creation, archive copies in `plan-history/`, `plan_version` bump.
+With an active batch: `batch.yaml`, batch events in `loop-log.md`, backlog status
+updates per `batch-schema.md`, section 6, and the completed-batch archive in
+`batch-history/`.
 The `plan.md` content is authored by Planner (`planner.md`).
 
 ## Authority
@@ -113,6 +123,11 @@ The `plan.md` content is authored by Planner (`planner.md`).
    the integration preconditions (`git-lifecycle.md`, section 4) — empty staging and
    the verdict file — are checked before every squash-merge and commit, with
    `verdict_ref` in the `GIT_OP` event.
+8. In a batch: does not retriage the queue, rewrite item statements, or resurrect
+   backlog entries — the queue snapshot in `batch.yaml` is authoritative for the
+   running batch; a material statement change is a PLAN blocker routed to the user,
+   never an autonomous edit. Backlog writes touch only the `status` and `plan_id`
+   fields of the active batch's entries, by targeted edits.
 
 ## Professional basis
 

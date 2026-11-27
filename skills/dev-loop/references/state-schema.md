@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `dev-loop-state-schema`
-- version: 7
+- version: 8
 - owner: Orchestrator
 - scope: storage layout, state.yaml schema, log.md format, write and recovery protocol
 - required: none
@@ -20,6 +20,9 @@ mandatory loading follows `../SKILL.md`, section 4.
 .execution/
   index.md                     # registry of cycles
   loop-log.md                  # append-only, loop-lifecycle events across all cycles
+  batch.yaml                   # active batch: queue snapshot and item statuses (batch-schema.md)
+  batch-history/
+    <batch-id>.yaml            # archived completed batches (read-only)
   <plan-id>/
     plan.md                    # current version of the Execution Plan
     plan-history/
@@ -116,6 +119,13 @@ status: RUNNING            # READY|PLANNING|PLANNED|RUNNING|GATE|PAUSED|BLOCKED|
 paused_from: null          # RUNNING|GATE|null — status before pause; applies only to PAUSED
 plan_version: 1
 planning_provider: builtin # resolved from dev-loop/config.yaml at cycle creation; immutable in the cycle
+integration:
+  strategy: squash           # squash|merge-no-ff|pr|noop; resolved at cycle creation; immutable in the cycle
+  remote: null               # pr only; otherwise null
+git_templates:               # resolved from dev-loop/config.yaml at cycle creation; immutable in the cycle
+  task_branch: exec/<task-id>-r<N>
+  integration_subject: "[<task-id>] <title>"
+  finalization_subject: "[<plan-id>] Final integration of execution cycle"
 working_branch: exec/<plan-id>
 base_branch: <branch at start>
 worktrees_root: <absolute path outside the repository>
@@ -183,12 +193,32 @@ this section owns the file format and location only.
 ```yaml
 planning:
   provider: builtin        # builtin | openspec; registry: providers/index.md
+integration:
+  strategy: squash         # squash | merge-no-ff | pr | noop; default squash
+  remote: origin           # pr only; the remote for the working-branch push
+batch:
+  on_item_failure: continue   # continue | stop; default continue (batch-schema.md, section 5)
+git:
+  branches:
+    working: "exec/{{plan-id}}"
+    task: "exec/{{task-id}}-r{{iteration}}"
+  commit:
+    integration_subject: "[{{task-id}}] {{title}}"
+    finalization_subject: "[{{plan-id}}] Final integration of execution cycle"
 providers:                 # optional; only settings absent from the provider's own tooling
   openspec:
     version: ~2.0          # openspec CLI pin
     schema: agentic        # workflow schema for openspec changes; default `spec-driven`
                            # (providers/openspec.md: existence and design/tasks checks)
 ```
+
+Template rules: placeholders — `{{plan-id}}`, `{{task-id}}`, `{{iteration}}`,
+`{{title}}`. Validation at cycle creation (`git-lifecycle.md`, section 1): the
+working template contains `{{plan-id}}`; the task template contains `{{task-id}}`
+and `{{iteration}}`; the resolved names pass git ref-format. An unknown placeholder or
+a failed validation is a rejection of the cycle creation, not a fallback. Commit
+templates govern the subject only; the commit body stays normative
+(`git-lifecycle.md`, sections 4 and 8).
 
 Precedence: defaults of the Skill files → `dev-loop/config.yaml` → per-cycle
 `state.yaml`. At cycle creation the resolved `planning_provider` is fixed in
@@ -340,7 +370,7 @@ integrity check reduces to comparing `state.yaml` with `log.md` and verifying
 
 | File | Owner |
 |---|---|
-| `state.yaml`, `log.md`, `index.md`, `loop-log.md`, `plan-history/`, `task.md`, `dispatch.json`, `dispatch-*.json`, `watchdog.stop` | Orchestrator |
+| `state.yaml`, `log.md`, `index.md`, `loop-log.md`, `batch.yaml`, `batch-history/`, `plan-history/`, `task.md`, `dispatch.json`, `dispatch-*.json`, `watchdog.stop` | Orchestrator |
 | `plan.md` — content | Planner |
 | `plan.md` — lifecycle (creation, archiving, `plan_version`) | Orchestrator |
 | `coder-rN.md`, `coder-rN-s*.progress.md`, `coder-rN-s*.state.yaml` | Coder of the current attempt |
@@ -375,6 +405,11 @@ Project-level append-only journal of loop-lifecycle events across all cycles. Li
 
 Events (closed list): `LOOP_STARTED`, `PLAN_READY`, `LOOP_PAUSED`, `LOOP_RESUMED`,
 `LOOP_BLOCKED`, `LOOP_UNBLOCKED`, `LOOP_COMPLETED`, `LOOP_CANCELLED`, `RECOVERY_FAILED`.
+
+Batch lifecycle events (closed list, `batch-schema.md`, section 8): `BATCH_STARTED`,
+`ITEM_STARTED`, `ITEM_COMPLETED`, `ITEM_BLOCKED`, `BATCH_BLOCKED`, `BATCH_PAUSED`,
+`BATCH_RESUMED`, `BATCH_COMPLETED`, `BATCH_CANCELLED`. The subject field carries the
+batch id; ITEM events carry the item id in the detail.
 
 Purpose: a single chronological view across sequential loops without mixing per-cycle
 WAL (`log.md`). Not a recovery source — per-cycle `log.md` remains the WAL. Orchestrator

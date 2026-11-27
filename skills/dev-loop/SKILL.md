@@ -4,11 +4,13 @@ description: >
   Managed execution of a prepared task specification through specialized AI agents:
   readiness check, planning, parallel coders in isolated worktrees, independent review,
   staged squash-merge integration, final quality gate, state persistence and recovery.
-  Professional competence is supplied per the session role-routing rule; this Skill owns
-  the process only.
+  Batch outer loop: a queue of changes executed as sequential cycles with per-item
+  integration into the base branch. Integration strategies: squash, merge-no-ff, pr,
+  noop. Professional competence is supplied per the session role-routing rule; this
+  Skill owns the process only.
 license: MIT
 compatibility: opencode
-version: 5
+version: 6
 status: approved
 metadata:
   layer: project
@@ -47,9 +49,9 @@ duplication as a defect of this Skill.
 
 Load this document when the user invokes a Dev Loop command
 (`/dev-loop plan`, `/dev-loop exec`, `/dev-loop status`, `/dev-loop pause`,
-`/dev-loop resume`, `/dev-loop cancel`), when an active Dev Loop session requires
-Orchestrator behavior, or when the user requests a session process workflow listed in
-`workflows/index.md` (see section 4.4).
+`/dev-loop resume`, `/dev-loop cancel`, `/dev-loop batch`), when an active Dev Loop
+session requires Orchestrator behavior, or when the user requests a session process
+workflow listed in `workflows/index.md` (see section 4.4).
 
 ### 2.1 Invocation contract
 
@@ -58,7 +60,8 @@ harness-independent:
 
 1. A command of the `dev-loop` namespace is named by two tokens: the literal
    `dev-loop` and one subcommand of `plan`, `exec`, `status`, `pause`, `resume`,
-   `cancel` (registry: `commands/index.md`; behavior file: `commands/<subcommand>.md`).
+   `cancel`, `batch` (registry: `commands/index.md`; behavior file:
+   `commands/<subcommand>.md`).
    For `exec` the subcommand token is optional: the bare `dev-loop` with the remainder
    text is the `exec` form. The remaining text after the resolved tokens is that
    command's argument.
@@ -117,6 +120,8 @@ profile. It does not recursively load documents found through `references:` or
 | `/dev-loop pause` | `commands/index.md`, `commands/pause.md`, `roles/orchestrator.md`, `references/state-schema.md`, `references/state-machine.md`, `references/git-lifecycle.md` | none | Other role contracts; professional competence content |
 | `/dev-loop resume` | `commands/index.md`, `commands/resume.md`, `roles/orchestrator.md`, `references/state-schema.md`, `references/state-machine.md`, `references/agent-contracts.md` | `references/git-lifecycle.md` when a Git-state check is needed | Other role contracts; professional competence content |
 | `/dev-loop cancel` | `commands/index.md`, `commands/cancel.md`, `roles/orchestrator.md`, `references/state-schema.md`, `references/git-lifecycle.md` | `references/state-machine.md` when a transition is interpreted | Other role contracts; professional competence content |
+| `/dev-loop batch` | `commands/index.md`, `commands/batch.md`, `roles/orchestrator.md`, `references/state-schema.md`, `references/batch-schema.md`, `references/state-machine.md`, `references/git-lifecycle.md` | `workflows/batch-loop.md` from step 7; `references/agent-contracts.md` when report handling starts; `providers/index.md` and the resolved provider file when the queue source is resolved | Professional competence content; application source |
+| Batch dispatch | `workflows/batch-loop.md`, `roles/orchestrator.md`, `references/batch-schema.md`, `references/state-schema.md`, `references/git-lifecycle.md`, `commands/exec.md`, `workflows/dev-loop.md` | `references/state-machine.md` when interpreting a transition; `references/agent-contracts.md` when report handling starts | Other role contracts; professional competence content; application source |
 | RUNNING dispatch | `workflows/dev-loop.md`, `roles/orchestrator.md`, `references/state-schema.md`, `references/state-machine.md`, `references/git-lifecycle.md`, `references/agent-contracts.md` | none | Role contracts other than Orchestrator; professional competence content; application source |
 | Final Gate | `workflows/dev-loop.md`, `roles/orchestrator.md`, `references/state-schema.md`, `references/state-machine.md`, `references/agent-contracts.md` | `references/git-lifecycle.md` when a commit or branch fact is verified | Role contracts other than Orchestrator; professional competence content; application source |
 | Report handling | `references/agent-contracts.md` | none | Role contracts, state files, workflow |
@@ -166,9 +171,11 @@ Confirmations follow the global protocol and the workflow's own phases.
 | `references/state-schema.md` | Runtime state structure and field semantics |
 | `references/state-machine.md` | State transitions, guards, and transition conditions |
 | `references/git-lifecycle.md` | Git branches, worktrees, commits, integration, cleanup |
+| `references/batch-schema.md` | Batch layer: backlog format, queue sources, batch.yaml, batch states, failure policy, backlog synchronization |
 | `commands/index.md` | Cycle command registry, shared command rules, notification formats |
 | `commands/<command>.md` | The behavior of the cycle command `<command>` |
 | `workflows/dev-loop.md` | The Dev Loop process algorithm |
+| `workflows/batch-loop.md` | The batch (outer loop) process algorithm |
 | `workflows/index.md` | Session process workflow registry (outside the Loop) |
 | `providers/index.md` | Planning provider registry and resolution rules |
 | `providers/<id>.md` | The planning provider contract of `<id>` |

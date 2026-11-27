@@ -6,6 +6,7 @@ this table before reading a workflow file.
 | Workflow | File | Status |
 |---|---|---|
 | `dev-loop` | `dev-loop.md` | implemented |
+| `batch-loop` | `batch-loop.md` | implemented |
 | `code-review` | `review.md` | implemented |
 | `bugfix` | `bugfix.md` | implemented |
 | `security-review` | `security-review.md` | implemented |
@@ -20,7 +21,9 @@ this table before reading a workflow file.
 ## Invocation
 
 `dev-loop` is the cycle algorithm of this Skill: it runs per `../SKILL.md`, section 4,
-and is not invoked directly. The other workflows of this index are session process
+and is not invoked directly. `batch-loop` — the outer loop over a queue of changes —
+runs per `../SKILL.md`, section 4, after `/dev-loop batch` (`../commands/batch.md`),
+and is not invoked directly either. The other workflows of this index are session process
 workflows, outside the Loop (`../SKILL.md`, section 4.4): a user request in natural
 language ("code review of X", "bugfix: Y", "security audit of the project",
 "implement feature Z") names the workflow; resolve its id against this table and follow

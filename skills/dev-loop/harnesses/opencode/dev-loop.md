@@ -1,5 +1,5 @@
 ---
-description: Dev Loop — managed execution cycle (plan | exec | status | pause | resume | cancel)
+description: Dev Loop — managed execution cycle (plan | exec | batch | status | pause | resume | cancel)
 ---
 
 Dev Loop command. Resolve the subcommand from the arguments per

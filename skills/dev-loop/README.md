@@ -3,7 +3,12 @@
 Managed execution of a prepared task specification: readiness check, planning
 (plan-only via `/dev-loop plan`, or straight to execution via `/dev-loop exec`),
 parallel coders in isolated worktrees, independent review, staged squash-merge
-integration, final quality gate, state persistence and recovery.
+integration, final quality gate, state persistence and recovery. The batch outer loop
+(`/dev-loop batch`) executes a queue of changes as sequential cycles, each integrated
+into the base branch before the next starts; the backlog for the builtin provider
+lives in `dev-loop/backlog.yaml`. Integration into the base branch is configurable:
+`squash` (default), `merge-no-ff`, `pr`, `noop` (`integration.strategy` in
+`dev-loop/config.yaml`).
 
 Professional competence is NOT owned by this Skill: every role contract names a
 competence (development, testing, requirements-analysis, architecture) in the
@@ -15,11 +20,11 @@ and enforces the specialization precondition in every session.
 | Path | Purpose |
 |---|---|
 | `SKILL.md` | Canonical loading policy, per-operation and per-role profiles |
-| `workflows/` | Loop algorithm (`dev-loop.md`) and session process workflows — code review, bugfix, security review, feature (registry `index.md`) |
-| `commands/` | Cycle commands: registry, shared rules, notification formats (`index.md`); behavior per file (`exec.md`, `plan.md`, `status.md`, `pause.md`, `resume.md`, `cancel.md`) |
+| `workflows/` | Loop algorithms (`dev-loop.md` — cycle, `batch-loop.md` — batch outer loop) and session process workflows — code review, bugfix, security review, feature (registry `index.md`) |
+| `commands/` | Cycle commands: registry, shared rules, notification formats (`index.md`); behavior per file (`exec.md`, `plan.md`, `batch.md`, `status.md`, `pause.md`, `resume.md`, `cancel.md`) |
 | `providers/` | Planning provider registry and contracts: `builtin`, `openspec` (`tracker`, `custom` planned) |
 | `roles/` | Loop process role contracts: Orchestrator, Planner, Coder, Reviewer, Integration Agent, Gate QA |
-| `references/` | Canonical sources: state schema (WAL), state machine, agent contracts, git lifecycle |
+| `references/` | Canonical sources: state schema (WAL), state machine, agent contracts, git lifecycle, batch schema (backlog, queue, batch state) |
 | `scripts/` | Node process tooling: `watchdog.mjs` — cycle liveness ticker (+ `watchdog.smoke.mjs`); started by Orchestrator as a background process (`state-schema.md`, section 4a) |
 | `harnesses/` | Command registration stubs per harness (`opencode/`, `claude/`); install and uninstall — `harnesses/README.md`; config example — `harnesses/config.example.yaml` |
 
@@ -27,7 +32,12 @@ and enforces the specialization precondition in every session.
 
 `<repo-root>/dev-loop/config.yaml` — settings of the project that runs the Loop:
 the planning provider (`planning.provider`, default `builtin`), provider pins and
-the openspec workflow schema (`providers.openspec.schema`, default `spec-driven`).
+the openspec workflow schema (`providers.openspec.schema`, default `spec-driven`),
+the base-branch integration strategy (`integration.strategy`, default `squash`;
+`integration.remote` for `pr`), the batch failure policy (`batch.on_item_failure`,
+default `continue`), and the Git naming templates (`git.branches`, `git.commit`;
+defaults reproduce the built-in formats). The builtin backlog for the batch auto
+source: `dev-loop/backlog.yaml` (`references/batch-schema.md`, section 1).
 Canonical format: `references/state-schema.md`, section 3a; copyable example:
 `harnesses/config.example.yaml`; provider resolution: `providers/index.md`, rule 3.
 The file is absent → all settings take the defaults recorded in the Skill files.

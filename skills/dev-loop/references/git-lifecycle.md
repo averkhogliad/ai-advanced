@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `dev-loop-git-lifecycle`
-- version: 2
+- version: 3
 - owner: Orchestrator
 - scope: branching, worktree, WIP commits, integration, pause/cancel, Git-operation safety
 - required: none
@@ -28,6 +28,16 @@ Rules:
 - REWORK after integration — a new branch from the current HEAD of the working branch
   (agreed).
 - The working branch contains only commits that passed tests and integration review.
+- Branch names are resolved from the templates fixed in `state.yaml` at cycle creation
+  (`git_templates`, resolved from `dev-loop/config.yaml` — `state-schema.md`,
+  section 3a): the working branch from `git.branches.working`, the task branch from
+  `git.branches.task`. Placeholders: `{{plan-id}}`, `{{task-id}}`, `{{iteration}}`.
+  Defaults reproduce the table above. Validation at cycle creation: the working
+  template contains `{{plan-id}}`; the task template contains `{{task-id}}` and
+  `{{iteration}}` (adding `{{plan-id}}` to the task template is recommended when
+  task branches are preserved across cycles); the resolved names pass git
+  ref-format. A failed validation is a rejection of the cycle creation, not a
+  fallback.
 
 ## 2. Worktree
 
@@ -82,8 +92,9 @@ with the reason, routing by blocker classification:
 6. Integration review in a narrow scope: staged diff (`git diff --cached`) and Report
    sections of tasks whose areas overlap. A full re-pass of the task's code is not
    performed.
-7. Review pass: commit into the working branch — `git commit`, message
-   `[<task-id>] <title>`, body: link to the plan, attempt number, review verdict
+7. Review pass: commit into the working branch — `git commit`, subject from the
+   `integration_subject` template fixed in `state.yaml` (default
+   `[<task-id>] <title>`), body: link to the plan, attempt number, review verdict
    (the `GIT_OP` event carries the same `verdict_ref` as the staging). Task
    `INTEGRATED → DONE`.
 8. Review fail: staged reset, task `INTEGRATED → REWORK` by the route in
@@ -127,46 +138,104 @@ review.
 5. Every Git operation by Orchestrator ends with a `GIT_OP` event: what, on what, result.
    Integration staging and task-branch commits additionally carry `verdict_ref`
    (section 4).
-6. `push` is not performed at any stage; work is strictly local.
+6. `push` is not performed at any stage; work is strictly local. The single exception:
+   finalization with `integration.strategy: pr` (section 8c) pushes the working
+   branch to the remote fixed in `state.yaml` — that push only, that branch only.
 7. Other parallel changes do not enter a task's commit: work is done in an isolated
    worktree from the branch point.
 
-## 8. Post-cycle finalization (merge into base)
+## 8. Post-cycle finalization (integration into base)
 
 Finalization happens after the cycle reaches `COMPLETED`. It integrates the cycle's
-verified working branch into `base_branch`. It is not part of a task attempt and does
-not change any task status. Loop work remains local (`push` is still prohibited).
+verified working branch into `base_branch` by the strategy fixed in `state.yaml` at
+cycle creation (`integration.strategy`, resolved from `dev-loop/config.yaml`;
+default `squash`). It is not part of a task attempt and does not change any task
+status.
 
-1. Precondition: all Completion Criteria hold; the working tree of the repository's
-   current branch has no uncommitted changes unrelated to the Loop. User changes are
-   a blocker; they are not stashed or committed by the Loop.
+Common preconditions (every strategy):
+
+1. All Completion Criteria hold; the working tree of the repository's current branch
+   has no uncommitted changes unrelated to the Loop. User changes are a blocker;
+   they are not stashed or committed by the Loop.
 2. Base and working branches come from `state.yaml` (`base_branch`,
-   `working_branch`).
-3. Procedure:
-   a. `git checkout <base_branch>` in the repository (not in a task worktree).
-   b. `git merge --squash <working_branch>`: staged, no commit.
-   c. Conflict: stop; attempt no autonomous conflict resolution. Record `GIT_OP`
-      with the conflict and leave the staged state untouched for the user (or route
-      via Integration Agent only by an explicit follow-up; this is not a task
-      attempt). The working branch and `.execution/` are preserved.
-   d. Run the project's full verification suite on the staged state.
-   e. Red tests: `git restore --staged .` + `git checkout -- .`; the working branch
-      is not affected; the cycle remains `COMPLETED`, but finalization is recorded
-      as failed (`GIT_OP`) and the local base branch is returned to its pre-finalization
-      commit. Escalate as a PLAN/EXTERNAL block outside the cycle; do not silently
-      leave partial work.
-   f. Green tests: `git commit` with message
-      `[<plan-id>] Final integration of execution cycle` and a body containing the
-      plan version, the list of task commits from the working branch, the gate round
-      used, and a link to `.execution/<plan-id>/`. No `push`.
-   g. `git checkout <working_branch>` (or stay on base — recorded in the event) is
-      chosen and recorded before finalization; the chosen target branch must be stated
-      in `GIT_OP`. By default: return to `working_branch` after the commit so the
-      cycle's preserved branch remains checked out.
-4. Cleanup after finalization: task branches and worktrees were already deleted at
+   `working_branch`); the strategy comes from `integration.strategy`.
+3. The finalization commit subject comes from the `finalization_subject` template
+   fixed in `state.yaml` (default reproduces
+   `[<plan-id>] Final integration of execution cycle`); the commit body stays
+   normative: plan version, the list of task commits from the working branch, the
+   gate round used, and a link to `.execution/<plan-id>/`.
+
+### 8a. Strategy `squash` (default)
+
+1. `git checkout <base_branch>` in the repository (not in a task worktree).
+2. `git merge --squash <working_branch>`: staged, no commit.
+3. Conflict: stop; attempt no autonomous conflict resolution. Record `GIT_OP` with
+   the conflict and leave the staged state untouched for the user (or route via
+   Integration Agent only by an explicit follow-up; this is not a task attempt). The
+   working branch and `.execution/` are preserved.
+4. Run the project's full verification suite on the staged state.
+5. Red tests: `git restore --staged .` + `git checkout -- .`; the working branch is
+   not affected; the cycle remains `COMPLETED`, but finalization is recorded as
+   failed (`GIT_OP`) and the local base branch is returned to its pre-finalization
+   commit. Escalate as a PLAN/EXTERNAL block outside the cycle; do not silently
+   leave partial work.
+6. Green tests: `git commit` with the templated subject and the normative body.
+   No `push`.
+7. `git checkout <working_branch>` (or stay on base — recorded in the event) is
+   chosen and recorded before finalization; the chosen target branch must be stated
+   in `GIT_OP`. By default: return to `working_branch` after the commit so the
+   cycle's preserved branch remains checked out.
+
+### 8b. Strategy `merge-no-ff`
+
+Same staged-verification pattern as `squash`; the per-task commit history of the
+working branch enters the base branch.
+
+1. `git checkout <base_branch>` in the repository (not in a task worktree).
+2. `git merge --no-ff --no-commit <working_branch>`: the merge result is staged, no
+   commit.
+3. Conflict: the same route as `squash` step 3 (stop, `GIT_OP`, no autonomous
+   resolution; `git merge --abort` only to undo the started merge when the user
+   takes over).
+4. Run the project's full verification suite on the staged state.
+5. Red tests: `git merge --abort` — the base branch returns to its pre-finalization
+   commit; the working branch is not affected. The cycle remains `COMPLETED`;
+   finalization is recorded as failed (`GIT_OP`) and escalated as a PLAN/EXTERNAL
+   block outside the cycle — the same as `squash` step 5.
+6. Green tests: `git commit` with the templated subject and the normative body; the
+   merge commit preserves the working branch's per-task commits in the base
+   history. No `push`.
+7. The return-branch choice — as in `squash` step 7.
+
+### 8c. Strategy `pr`
+
+1. Preconditions: the remote fixed in `state.yaml` (`integration.remote`) is
+   configured and reachable. Unreachable remote → EXTERNAL blocker; no local
+   finalization attempt is made.
+2. `git push <remote> <working_branch>` — the single permitted push
+   (section 7, rule 6).
+3. Create the PR via the platform tooling available in the project (for example the
+   platform CLI). Tooling absent → EXTERNAL blocker; the pushed branch remains for
+   the user.
+4. The Loop ends at the created PR: merging happens on the platform, outside the
+   Loop's mechanics. The COMPLETED notification carries the PR reference;
+   `index.md` records the PR reference instead of the base-branch commit hash.
+5. `GIT_OP` events record the push and the PR creation.
+
+### 8d. Strategy `noop`
+
+No finalization is performed. The working branch and `.execution/` are preserved;
+the COMPLETED notification states explicitly that the working branch is not merged
+and names it. `index.md` records `not merged (noop)`. This strategy is rejected at
+batch start (`batch-schema.md`, section 7).
+
+### Closing rules (every strategy)
+
+1. Cleanup after finalization: task branches and worktrees were already deleted at
    task `DONE`; the working branch and `.execution/` are preserved; `index.md` gets
-   the final base-branch commit hash and the completion date.
-5. The working branch is never force-deleted or rewritten; if the user later merges
+   the final base-branch commit hash (or the PR reference, or the noop record) and
+   the completion date.
+2. The working branch is never force-deleted or rewritten; if the user later merges
    through an external tool, the Loop's commit in `base_branch` remains the single
-   squash point (`git-lifecycle.md`, section 1).
-6. Every finalization operation ends with a `GIT_OP` event: what, on what, result.
+   squash point (section 1).
+3. Every finalization operation ends with a `GIT_OP` event: what, on what, result.

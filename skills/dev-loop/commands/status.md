@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `dev-loop-command-status`
-- version: 1
+- version: 2
 - owner: Orchestrator
 - scope: behavior of the read-only command `/dev-loop status`
 - required: `../references/state-schema.md`
@@ -23,4 +23,10 @@ Output:
 - last 10 events of log.md;
 - git: working branch, active worktrees and task branches.
 
-No active cycle — a list of completed ones from `.execution/index.md`.
+With an active batch (`.execution/batch.yaml` exists) the batch block is shown first:
+batch id, status, source, queue position, per-item table (id, title, status,
+`plan_id`, `result`), `on_item_failure` policy, `integration_strategy`; then the
+active item cycle's data.
+
+No active batch and no active cycle — a list of completed ones from
+`.execution/index.md` and archived batches from `.execution/batch-history/`.

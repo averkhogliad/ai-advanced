@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `dev-loop-provider-openspec`
-- version: 2
+- version: 3
 - owner: Planner
 - scope: the openspec planning provider — change artifacts via the openspec CLI,
   compiled into `plan.md`
@@ -58,6 +58,16 @@ The provider uses the CLI directly; openspec-related skills are not loaded.
 
 `plan.md` per the Loop's plan format (`index.md`, rule 2). PLAN_READY after the plan
 is written and the gate is green.
+
+## Batch input
+
+A batch item sourced from openspec (`../references/batch-schema.md`, section 2)
+references an existing change. For such an item the provider compiles `plan.md` from
+the existing change's artifacts: `openspec new change` is skipped; the `design` and
+`tasks` artifacts are read as created; the validation gate (`openspec validate`)
+applies unchanged. A missing or unreadable change id is a refusal with category
+EXTERNAL. Artifact gaps (no `design` or `tasks` yet) — the provider completes them
+per the schema before the gate, same as in the standard Flow.
 
 ## Refusals
 

@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `dev-loop-command-resume`
-- version: 2
+- version: 3
 - owner: Orchestrator
 - scope: behavior of the resuming command `/dev-loop resume`
 - required: `../references/state-schema.md`, `../references/state-machine.md`, `../references/agent-contracts.md`
@@ -11,8 +11,8 @@
 - related: none
 - status: approved
 
-Preconditions: status PAUSED or BLOCKED. Otherwise reject. Shared command rules and
-notification formats — `index.md`.
+Preconditions: status PAUSED or BLOCKED, or a batch in status PAUSED or BLOCKED.
+Otherwise reject. Shared command rules and notification formats — `index.md`.
 
 1. Consistency check (`../references/state-schema.md`, section 6): discrepancy →
    recovery; not resolvable → stay in the current status, RECOVERY_FAILED notification
@@ -27,3 +27,10 @@ notification formats — `index.md`.
 4. Incomplete tasks: status RUNNING preserved, iteration preserved. New coder sessions,
    input — the full `coder-rN.md` of the current attempt (resume of the same attempt).
 5. Event RESUMED, notification: resumed tasks, blockers, gate round.
+
+With a batch in status PAUSED: resume the active item cycle (steps above), then the
+batch — status RUNNING, `loop-log.md` `BATCH_RESUMED`; with no active item cycle, the
+queue continues. With a batch in status BLOCKED: the cause resolved per
+`batch-schema.md`, section 5 — the failed item re-runs (status PENDING again) or is
+marked BLOCKED by the user's decision; batch status RUNNING, `BATCH_RESUMED`. Batch
+resume is rejected while active blockers remain unresolved.

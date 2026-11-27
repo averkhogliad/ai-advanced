@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `dev-loop-commands`
-- version: 4
+- version: 5
 - owner: Orchestrator
 - scope: command registry, shared command rules, notification formats
 - required: `../references/state-schema.md`
@@ -25,6 +25,7 @@ the bare `dev-loop <task-statement>` form is `exec`.
 | `pause` | `pause.md` | stop the cycle, preserve worktrees and changes |
 | `resume` | `resume.md` | continue after `PAUSED` or `BLOCKED` |
 | `cancel` | `cancel.md` | terminate the cycle; no rollback, no loss of changes |
+| `batch` | `batch.md` | outer loop: sequential full cycles over a queue of changes, with per-item integration into the base branch |
 
 ## Rules
 
@@ -70,6 +71,13 @@ Action required: <no | what is required from the user>
 | PAUSED / RESUMED | state, active tasks | no |
 | CANCELLED | preserved/deleted, branches | no |
 | RECOVERY_FAILED | check discrepancies, decision | yes |
+| BATCH_STARTED | batch opened: queue size, source, strategy, failure policy | no, informational |
+| ITEM_STARTED / ITEM_COMPLETED | batch item cycle start / completion: item id, plan id, result | no, informational |
+| ITEM_BLOCKED | batch item BLOCKED: cause, what to decide | yes |
+| BATCH_BLOCKED | batch halted: systemic failure or stop policy, queue position | yes |
+| BATCH_PAUSED / BATCH_RESUMED | batch state, queue position | no |
+| BATCH_COMPLETED | batch finished: per-item results (base commit / PR / blocker), totals | no |
+| BATCH_CANCELLED | preserved state, items, branches | no |
 
 `TASK_STARTED` and `ATTEMPT_COMPLETE` are per-task, informational. They accompany the
 progress table (`../roles/orchestrator.md`, responsibility 10) on each dispatch and each

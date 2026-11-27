@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `dev-loop-command-pause`
-- version: 2
+- version: 3
 - owner: Orchestrator
 - scope: behavior of the pausing command `/dev-loop pause`
 - required: `../references/state-schema.md`, `../references/state-machine.md`, `../references/git-lifecycle.md`
@@ -11,8 +11,9 @@
 - related: none
 - status: approved
 
-Preconditions: status RUNNING or GATE. Otherwise reject with a reason. Shared command
-rules and notification formats — `index.md`.
+Preconditions: status RUNNING or GATE, or an active batch in status RUNNING.
+Otherwise reject with a reason. Shared command rules and notification formats —
+`index.md`.
 
 1. Event PAUSE_REQUEST.
 2. Do not launch new tasks. To active agents — a stop signal: finish the current step,
@@ -24,3 +25,7 @@ rules and notification formats — `index.md`.
 3. Check: no pending Git operations, worktrees match state.yaml.
 4. Do not mutate task statuses. `paused_from` = current status.
 5. Status PAUSED, event PAUSED, notification: stopped tasks, preserved worktrees.
+
+With an active batch: pause the active item cycle first (steps 1–5 above), then the
+batch — `batch.yaml` status PAUSED, `loop-log.md` `BATCH_PAUSED`, notification with
+the queue position. No active item cycle (between items) — the batch pauses directly.

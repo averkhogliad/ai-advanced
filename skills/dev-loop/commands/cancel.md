@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `dev-loop-command-cancel`
-- version: 2
+- version: 3
 - owner: Orchestrator
 - scope: behavior of the terminating command `/dev-loop cancel`
 - required: `../references/state-schema.md`, `../references/git-lifecycle.md`
@@ -11,8 +11,8 @@
 - related: none
 - status: approved
 
-Preconditions: cycle exists, status is not CANCELLED and not COMPLETED. Shared command
-rules and notification formats — `index.md`.
+Preconditions: a cycle exists, status is not CANCELLED and not COMPLETED, or an
+active batch exists. Shared command rules and notification formats — `index.md`.
 
 1. Event CANCEL_REQUEST. Immediately create `watchdog.stop` in `execution_dir`
    (`state-schema.md`, section 4a) — the watchdog exits on its first poll; or self-stops
@@ -28,3 +28,8 @@ rules and notification formats — `index.md`.
 6. Do not touch user resources: own ones — only per the state.yaml list.
 7. Status CANCELLED, event CANCELLED, final notification: preserved branches, deleted
    worktrees, working branch state. Rollback is not performed.
+
+With an active batch: cancel the active item cycle first (steps above), then the
+batch — `batch.yaml` status CANCELLED, `loop-log.md` `BATCH_CANCELLED`, move the file
+to `.execution/batch-history/<batch-id>.yaml`. Items not started stay not started;
+for them the source is left untouched (backlog entries keep their `queued` status).
