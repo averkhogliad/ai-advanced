@@ -10,7 +10,7 @@ description: >
   Skill owns the process only.
 license: MIT
 compatibility: opencode
-version: 8
+version: 9
 status: approved
 metadata:
   layer: project
@@ -71,6 +71,11 @@ harness-independent:
 3. Registration is never a precondition of Dev Loop operation — the harness stubs are a
    distribution convenience. If a harness rejects the slash form, the bare-name form
    is canonical.
+4. A remainder carrying a planning verb (`plan`, `спланируй`, `запланируй`,
+   "подготовь план") resolves to the `plan` subcommand, in the slash and bare forms
+   alike. `/dev-loop plan` stops at `PLANNED` and never continues into execution
+   (`commands/plan.md`); entering `RUNNING` after a completed plan without an
+   explicit exec decision of the user is an execution defect, not a command.
 
 ## 3. Reference types
 

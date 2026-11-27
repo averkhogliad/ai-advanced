@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `dev-loop-state-schema`
-- version: 9
+- version: 10
 - owner: Orchestrator
 - scope: storage layout, state.yaml schema, log.md format, write and recovery protocol
 - required: none
@@ -119,6 +119,12 @@ status: RUNNING            # READY|PLANNING|PLANNED|RUNNING|GATE|PAUSED|BLOCKED|
 paused_from: null          # RUNNING|GATE|null — status before pause; applies only to PAUSED
 plan_version: 1
 planning_provider: builtin # resolved from dev-loop/config.yaml at cycle creation; immutable in the cycle
+planning_ref: null         # provider's planning-artifact id (e.g. the openspec change id); null for builtin;
+                           # fixed during PLANNING, immutable in the cycle (providers/<id>.md)
+plan_base: null            # base commit the plan was validated against; fixed at PLAN_READY (commands/plan.md
+                           # step 10 / commands/exec.md step 9); guard at the exec continuation branch
+precondition_cycles: []    # plan-ids that must be COMPLETED before this cycle may run (commands/exec.md,
+                           # continuation branch); parked, never blocks planning
 integration:
   strategy: squash           # squash|merge-no-ff|pr|noop; resolved at cycle creation; immutable in the cycle
   remote: null               # pr only; otherwise null
@@ -178,6 +184,18 @@ Fill rules:
   history remains in log.md.
 - DONE tasks remain in `tasks` until the end of the cycle (needed for dependency
   checks).
+- `planning_ref` — the binding between the cycle and the provider's planning artifact:
+  the id of the created change (provider Flow), the item's change id (batch queue
+  snapshot), or the statement-referenced change id. Absent in older cycle files —
+  read as `null` (recovery, section 6); a `null` binding for a provider that creates
+  artifacts is an integrity defect (state-machine.md, section 8, invariant 8).
+- `plan_base` — the base commit at PLAN_READY. The exec continuation branch compares
+  it with the current base-branch HEAD; a diverged base is not a defect — it triggers
+  a blocking plan verification (commands/exec.md, continuation branch).
+- `precondition_cycles` — recorded from the statement at the Readiness Check
+  (`../roles/planner.md`, Readiness stage). Missing plan-ids (never planned, CANCELLED)
+  are a readiness gap; existing but unexecuted PLANNED plan-ids block only the exec
+  continuation, never the planning.
 
 ## 3a. Project configuration — `dev-loop/config.yaml`
 
@@ -392,8 +410,9 @@ integrity check reduces to comparing `state.yaml` with `log.md` and verifying
 
 A registry of all cycles: `<plan-id> | status | working branch | created | completed`.
 Orchestrator updates it on creation, cycle status change, and completion.
-Used by commands to find the active cycle (at most one cycle is RUNNING at a time —
-`exec.md`, step 1).
+Used by commands to resolve the lanes (`state-machine.md`, section 1a): the planning
+lane (`PLANNING`), the dev lane (`RUNNING`/`GATE`/`PAUSED` and dev-origin `BLOCKED`),
+and parked `PLANNED` cycles.
 
 ## 8a. loop-log.md
 

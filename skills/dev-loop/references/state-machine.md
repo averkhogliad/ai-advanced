@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `dev-loop-state-machine`
-- version: 4
+- version: 5
 - owner: Orchestrator
 - scope: states and transitions of the Dev Loop cycle and tasks; rules for counters and blockers
 - required: none
@@ -21,7 +21,7 @@ mandatory loading follows `../SKILL.md`, section 4.
 | `INIT` | Working status inside the start command: Readiness Checks are running. The instance is not persisted |
 | `READY` | Checks passed, cycle structure created, awaiting Approval |
 | `PLANNING` | Approval received, Planner is preparing the Execution Plan |
-| `PLANNED` | `plan.md` ready, PLAN_READY sent; awaiting `/dev-loop exec`. No Git resources besides the repository; no agent sessions |
+| `PLANNED` | `plan.md` ready, PLAN_READY sent; parked — no Git resources besides the repository, no agent sessions, occupies no lane |
 | `RUNNING` | Task execution |
 | `GATE` | Final Integration Quality Gate |
 | `PAUSED` | Stopped by a user command |
@@ -36,15 +36,31 @@ A separate WAITING state is not introduced: the absence of executable tasks is `
 from `PLANNED` the user commands are `/dev-loop exec` (continuation), `/dev-loop
 status`, `/dev-loop cancel`.
 
+## 1a. Lanes
+
+Capacity rules of the loop. A lane is occupied by a cycle status; the invariant is
+enforced by the registry step of the mutation commands (`../commands/plan.md`,
+`../commands/exec.md`).
+
+| Lane | Statuses | Capacity |
+|---|---|---|
+| Planning | `PLANNING` | at most one — the interactive phase (clarifications, Approval, planning session) is single |
+| Dev | `RUNNING`, `GATE`, `PAUSED` | at most one |
+| Parked | `PLANNED` | no cap — several parked cycles may coexist; they block no other cycle |
+
+`BLOCKED` keeps the lane of its origin: dev-phase BLOCKED holds the dev lane until
+resolved; PLAN-phase BLOCKED (from `PLANNING` or `PLANNED`) holds the planning lane
+only if its origin is `PLANNING`.
+
 ## 2. Cycle transitions
 
 | Transition | Guard |
 |---|---|
 | `INIT → READY` | both Readiness Checks passed; the fact is fixed by the READINESS_PASSED event when the cycle structure is created |
 | `READY → PLANNING` | Approval received, the fact recorded in log |
-| `PLANNING → RUNNING` | Execution Plan created, user informed (PLAN_READY notification) |
+| `PLANNING → RUNNING` | Execution Plan created, user informed (PLAN_READY notification); `planning_ref` and `plan_base` fixed in state.yaml (`state-schema.md`, section 3) |
 | `PLANNING → PLANNED` | `/dev-loop plan` only: plan created, PLAN_READY sent (`../commands/plan.md`) |
-| `PLANNED → RUNNING` | `/dev-loop exec` continuation branch; no repeated Approval (`commands/index.md`) |
+| `PLANNED → RUNNING` | `/dev-loop exec <plan-id>` continuation branch; no repeated Approval (`commands/index.md`); guards before it: `precondition_cycles` all COMPLETED, `plan_base` verified against the current base (drift → blocking plan verification per `../commands/exec.md`, continuation branch) |
 | `PLANNED → BLOCKED` | provider gate exhausted (2 attempts) or a planning problem requiring a user decision |
 | `PLANNED → CANCELLED` | allowed: `/dev-loop cancel`; no agent sessions, only the cycle structure is removed |
 | `PLANNING → BLOCKED` | Planner found a problem requiring a user decision |
@@ -55,7 +71,9 @@ status`, `/dev-loop cancel`.
 | `GATE → BLOCKED` | rounds exhausted, escalation to the user |
 | `RUNNING/GATE → PAUSED` | `/dev-loop pause` command; pause protocol performed |
 | `PAUSED → RUNNING/GATE` | `/dev-loop resume`, state/log/Git check passed; target status is `paused_from` |
-| `BLOCKED → RUNNING` | `/dev-loop resume` after blockers are cleared; from BLOCKED always returns to RUNNING |
+| `BLOCKED → RUNNING` | `/dev-loop resume` after dev-blockers are cleared; dev-lane BLOCKED returns to RUNNING |
+| `BLOCKED → PLANNING` | `/dev-loop resume`: BLOCKED reached from PLANNING returns to PLANNING (`../commands/plan.md`, step 9) |
+| `BLOCKED → PLANNED` | `/dev-loop resume`: BLOCKED reached from PLANNED returns to PLANNED |
 | any → `CANCELLED` | `/dev-loop cancel` command, cancel protocol performed |
 | `PAUSED → CANCELLED` | allowed: cancel from pause |
 
@@ -205,3 +223,9 @@ Orchestrator executes the routing table and makes no technical decisions.
    RUNNING/REVIEW/REWORK/INTEGRATION/INTEGRATED.
 6. A commit in the working branch is created only after tests and integration review
    have passed.
+7. Lanes (section 1a) hold: at most one cycle in `PLANNING`, at most one in
+   `RUNNING`/`GATE`/`PAUSED`; `BLOCKED` keeps the lane of its origin; `PLANNED`
+   occupies no lane.
+8. A cycle whose provider created a planning artifact binds it in `state.yaml`
+   (`planning_ref`, `state-schema.md` section 3); missing binding for such a provider
+   is an integrity defect caught by the command step 0 checks.

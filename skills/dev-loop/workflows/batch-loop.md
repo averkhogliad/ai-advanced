@@ -5,7 +5,7 @@
 - id: `batch-loop`
 - name: Batch Loop
 - purpose: sequential execution of a queue of prepared changes as full cycles, each integrated into the base branch before the next starts
-- version: 1
+- version: 2
 - scope: batch execution from status RUNNING to a terminal state
 - owner: Orchestrator
 - participants: Orchestrator (item cycles run the standard cycle roles per `dev-loop.md`)
@@ -18,8 +18,10 @@
 
 - `.execution/batch.yaml` exists, status RUNNING, batch Approval recorded in
   `loop-log.md` (`BATCH_STARTED`).
-- No active cycle outside the batch: the batch creates its item cycles one at a time
-  (invariant, `batch-schema.md`, section 3).
+- No cycle of dev-lane origin outside the batch: the batch holds the dev lane and
+  dispatches its item cycles one at a time (invariant, `batch-schema.md`, section 3).
+  Parked `PLANNED` cycles do not conflict; their exec continuation waits until the
+  batch releases the dev lane (`state-machine.md`, section 1a).
 
 ## Outputs
 

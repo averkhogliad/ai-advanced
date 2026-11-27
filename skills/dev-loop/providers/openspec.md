@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `dev-loop-provider-openspec`
-- version: 4
+- version: 5
 - owner: Planner
 - scope: the openspec planning provider — change artifacts via the openspec CLI,
   compiled into `plan.md`
@@ -42,7 +42,10 @@ The provider uses the CLI directly; openspec-related skills are not loaded.
    `openspec new change --schema <name>` (or the equivalent CLI path) — the
    schema name is passed explicitly from the resolved schema and overrides the
    project default in openspec's own configuration; follow
-   `openspec instructions` for the artifacts.
+   `openspec instructions` for the artifacts. The created (or, for a pre-referenced
+   statement, referenced) change id is the cycle's `planning_ref`
+   (`../references/state-schema.md`, section 3) — Orchestrator fixes it in
+   `state.yaml`; it is the binding between the cycle and the change.
 2. Produce the change artifacts per the schema's artifact graph. `design` and
    `tasks` are mandatory (preconditions); the remaining artifacts, for example
    `proposal` and `specs`, follow the schema.
@@ -64,12 +67,31 @@ The provider uses the CLI directly; openspec-related skills are not loaded.
 `plan.md` per the Loop's plan format (`index.md`, rule 2). PLAN_READY after the plan
 is written and the gate is green.
 
+## Status correspondence
+
+The CLI carries no per-change status field: an unarchived change in
+`openspec/changes/` is by itself not evidence of execution. The authority for "what
+is a plan and what is work" is the cycle status in `.execution/` plus the
+`planning_ref` binding; the observable correspondence:
+
+| Cycle status | Observable openspec-side fact | Meaning |
+|---|---|---|
+| `PLANNING` | the change is created, artifacts authored | planning output |
+| `PLANNED` | the change exists, tasks not started | parked plan, not work |
+| `RUNNING` / `GATE` | implementation per `plan.md` | work in progress |
+| `COMPLETED` | implementation done, change not archived | done; awaiting the archive decision (`commands/index.md`) |
+| `CANCELLED` / terminal `BLOCKED` | the change per the terminal disposition (Boundaries) | closed |
+
+Task checkboxes inside the change artifacts are openspec-side semantics: the Loop
+does not update them and does not infer execution state from them.
+
 ## Batch input
 
 A batch item sourced from openspec (`../references/batch-schema.md`, section 2)
 references an existing change. For such an item the provider compiles `plan.md` from
 the existing change's artifacts: `openspec new change` is skipped; the `design` and
-`tasks` artifacts are read as created; the validation gate (`openspec validate`)
+`tasks` artifacts are read as created; the `planning_ref` of the cycle is the item's
+change id; the validation gate (`openspec validate`)
 applies unchanged. A missing or unreadable change id is a refusal with category
 EXTERNAL. Artifact gaps (no `design` or `tasks` yet) — the provider completes them
 per the schema before the gate, same as in the standard Flow.
@@ -87,5 +109,13 @@ per the schema before the gate, same as in the standard Flow.
   the Loop does not read or modify them. The schema name from `dev-loop/config.yaml`
   is passed to the CLI as a flag on each change; the provider does not edit
   openspec's files.
-- Archiving the change (`openspec archive`) happens after the cycle is COMPLETED, on
-  the user's decision, outside the Loop's mechanics.
+- Archive: the change is archived (`openspec archive`) by the user after the cycle is
+  COMPLETED. The COMPLETED notification carries the decision point
+  (`../commands/index.md`): mark the change tasks done (openspec-side) and archive,
+  or keep the change unarchived. The Loop does not run `openspec archive` and does
+  not edit the change artifacts after the planning gates pass.
+- Terminal disposition: a cycle CANCELLED or terminal BLOCKED leaves its change in
+  one of two dispositions — kept (stays in `openspec/changes/` as a record) or
+  removed (deleted through the CLI). The disposition is a user decision, recorded in
+  the final notification and in `loop-log.md`; without a decision the change stays
+  kept.

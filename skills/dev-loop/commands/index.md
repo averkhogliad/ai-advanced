@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `dev-loop-commands`
-- version: 5
+- version: 6
 - owner: Orchestrator
 - scope: command registry, shared command rules, notification formats
 - required: `../references/state-schema.md`
@@ -61,13 +61,13 @@ Action required: <no | what is required from the user>
 |---|---|---|
 | APPROVAL_REQUEST | final task statement shown | yes: consent or refusal |
 | APPROVAL_DENIED | Approval refused, structure deleted | no |
-| PLAN_READY | plan shown: subtasks, dependencies, parallelization | no, informational |
+| PLAN_READY | plan shown: subtasks, dependencies, parallelization | in `/dev-loop plan`: yes — the cycle is parked; `/dev-loop exec <plan-id>` to run or leave parked. In `/dev-loop exec`: no, informational (RUNNING follows) |
 | TASK_STARTED | a subagent starts a task: task id, role/specialization, attempt, session | no, informational |
 | ATTEMPT_COMPLETE | an attempt finishes: task id, role, outcome (`done|failed|blocked`), brief of what was done | no, informational |
 | TASK_BLOCKED | task BLOCKED: category, what to decide | yes on PLAN/EXTERNAL |
 | LOOP_BLOCKED | no executable tasks, list of blockers | yes |
 | GATE_RESULT | Gate QA and Gate Reviewer verdicts, round | yes on remarks |
-| COMPLETED | cycle finished: branch, task commits, gate round, base-branch finalization result | no |
+| COMPLETED | cycle finished: branch, task commits, gate round, base-branch finalization result | for a provider whose contract defines a planning artifact (e.g. openspec): yes — archive decision per the provider (`../providers/openspec.md`): archive the change or keep it |
 | PAUSED / RESUMED | state, active tasks | no |
 | CANCELLED | preserved/deleted, branches | no |
 | RECOVERY_FAILED | check discrepancies, decision | yes |

@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `dev-loop-command-batch`
-- version: 1
+- version: 2
 - owner: Orchestrator
 - scope: behavior of the batch command `/dev-loop batch` — the outer loop over a queue of changes
 - required: `../references/state-schema.md`, `../references/batch-schema.md`, `../references/state-machine.md`, `../references/git-lifecycle.md`
@@ -34,7 +34,7 @@ Missing/inaccessible → reject with a reason; step 2 is not performed.
 
 | # | Step | Actor | Outcome |
 |---|---|---|---|
-| 1 | Registry: an active cycle (READY/PLANNING/PLANNED/RUNNING/GATE) → reject: plan_id + link to `/dev-loop status`. An active batch (`.execution/batch.yaml` exists) → reject: batch_id + link to `/dev-loop status`. A PAUSED/BLOCKED cycle or batch → reject: resume or cancel it first | Orchestrator | — |
+| 1 | Registry, per the lanes (`../references/state-machine.md`, section 1a): a dev-lane cycle (RUNNING/GATE/PAUSED or dev-origin BLOCKED) → reject: plan_id + link to `/dev-loop status`. A cycle in PLANNING → reject: the interactive planning session is single. A PLANNED cycle (PENDING) → allowed: it stays parked, its exec continuation waits until the batch releases the dev lane. An active batch (`.execution/batch.yaml` exists) → reject: batch_id + link to `/dev-loop status`. A PAUSED/BLOCKED batch → reject: resume or cancel it first | Orchestrator | — |
 | 2 | Resolve the source per `batch-schema.md`, section 2; build the queue (ids, titles, statements, `requires`) | Orchestrator | Empty queue or invalid entries (duplicate ids, `requires` to missing ids, empty statement) → reject with the itemized list; batch is not created |
 | 3 | Resolve `integration.strategy` from `dev-loop/config.yaml` (`../references/state-schema.md`, section 3a); `noop` → reject with the reason: the batch requires an integrating strategy (`batch-schema.md`, section 7) | Orchestrator | — |
 | 4 | Organizational Readiness Check, same as `/dev-loop exec` step 2 (`exec.md`) | Orchestrator | Failure → report with the list of unresolved items; batch is not created |

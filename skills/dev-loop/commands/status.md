@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `dev-loop-command-status`
-- version: 2
+- version: 3
 - owner: Orchestrator
 - scope: behavior of the read-only command `/dev-loop status`
 - required: `../references/state-schema.md`
@@ -28,5 +28,7 @@ batch id, status, source, queue position, per-item table (id, title, status,
 `plan_id`, `result`), `on_item_failure` policy, `integration_strategy`; then the
 active item cycle's data.
 
-No active batch and no active cycle — a list of completed ones from
-`.execution/index.md` and archived batches from `.execution/batch-history/`.
+No dev-lane cycle and no active batch — parked PLANNED cycles from
+`.execution/index.md` (each: plan-id, plan_version, `planning_ref`,
+`precondition_cycles`) plus completed cycles and archived batches from
+`.execution/index.md` and `.execution/batch-history/`.

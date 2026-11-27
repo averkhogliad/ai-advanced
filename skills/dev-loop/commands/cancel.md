@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `dev-loop-command-cancel`
-- version: 3
+- version: 4
 - owner: Orchestrator
 - scope: behavior of the terminating command `/dev-loop cancel`
 - required: `../references/state-schema.md`, `../references/git-lifecycle.md`
@@ -27,7 +27,10 @@ active batch exists. Shared command rules and notification formats — `index.md
    preserved.
 6. Do not touch user resources: own ones — only per the state.yaml list.
 7. Status CANCELLED, event CANCELLED, final notification: preserved branches, deleted
-   worktrees, working branch state. Rollback is not performed.
+   worktrees, working branch state; for a provider with planning artifacts — the
+   terminal disposition question (`providers/index.md`, the provider's boundaries,
+   e.g. `../providers/openspec.md`): keep the change or remove it, the decision is
+   recorded in the notification and in `loop-log.md`. Rollback is not performed.
 
 With an active batch: cancel the active item cycle first (steps above), then the
 batch — `batch.yaml` status CANCELLED, `loop-log.md` `BATCH_CANCELLED`, move the file

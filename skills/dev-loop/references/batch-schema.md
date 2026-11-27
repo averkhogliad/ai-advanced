@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `dev-loop-batch-schema`
-- version: 1
+- version: 2
 - owner: Orchestrator
 - scope: the batch layer — backlog format, queue sources and snapshot, batch.yaml schema, batch states and transitions, failure policy, backlog synchronization
 - required: none
@@ -81,9 +81,10 @@ the running one. The snapshot is the only source of truth of the queue.
 
 ## 3. `batch.yaml` schema
 
-At most one active batch at a time — the batch-level mirror of the "at most one
-RUNNING cycle" invariant (`../commands/exec.md`, step 1). Location:
-`.execution/batch.yaml`.
+At most one active batch at a time — the batch holds the dev lane for its item
+cycles (`state-machine.md`, section 1a, Lanes). Parked `PLANNED` cycles and planning
+during a batch are allowed; their exec continuation waits until the batch releases
+the dev lane. Location: `.execution/batch.yaml`.
 
 ```yaml
 version: 1

@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `loop-planner`
-- version: 7
+- version: 8
 - required: `../references/state-schema.md`, `../references/state-machine.md`, `../references/agent-contracts.md`
 - references: `../references/git-lifecycle.md`, `../providers/index.md`
 - related: `../commands/index.md`, `../roles/orchestrator.md`
@@ -33,6 +33,13 @@ profile owns their mandatory extent (SKILL.md, section 3, rule 7).
    explicit "as is" decision request: the user either accepts the statement with the
    open questions recorded in it, or the cycle is not created. A gap is never
    resolved by guessing.
+4. Cycle dependencies of the statement (`precondition_cycles`,
+   `../references/state-schema.md`, section 3) are cross-checked against
+   `.execution/index.md` (lanes: `../references/state-machine.md`, section 1a): a
+   named cycle that is CANCELLED or unresolvable is a material gap to clarify
+   with the user — never a recorded assumption. A PLANNED dependency is acceptable;
+   it is recorded in the statement and blocks only the exec continuation, never the
+   planning.
 
 ### At PLANNED — plan revision on user remarks
 
