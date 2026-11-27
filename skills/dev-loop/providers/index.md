@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `dev-loop-planning-providers`
-- version: 1
+- version: 2
 - owner: Orchestrator
 - scope: registry and resolution rules of planning providers
 - required: none
@@ -31,8 +31,9 @@ against this table before using a provider file.
    complexity estimate, executor specialization, traceability to the original
    requirements. The Loop does not know the source format of the plan.
 3. Resolution: `planning.provider` from `dev-loop/config.yaml`
-   (`../references/state-schema.md`, section 3a). File or key absent → `builtin`.
-   Unknown id → reject the planning operation with the reason.
+   (`../references/state-schema.md`, section 3a). File or key absent → the default
+   of the key from `../references/config.defaults.yaml`. Unknown id → reject the
+   planning operation with the reason.
 4. The provider's own tooling settings live with the provider (for example
    `openspec/config.yaml` for the openspec CLI); the Loop does not read or duplicate
    them.

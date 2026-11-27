@@ -1,0 +1,30 @@
+# Dev Loop project configuration — DEFAULTS.
+# Canonical record of the default value of every key of <repo-root>/dev-loop/config.yaml.
+# Format, location, precedence: references/state-schema.md, section 3a.
+# This file is documentation of the Skill. The consuming project copies the keys it
+# wants into its own dev-loop/config.yaml — do not copy this file itself.
+
+planning:
+  provider: builtin        # builtin | openspec; registry: providers/index.md
+
+integration:
+  strategy: squash         # squash | merge-no-ff | pr | noop
+  # remote: no default. With strategy pr the remote must be set in the project
+  # config; an unreachable remote is an EXTERNAL blocker at finalization
+  # (git-lifecycle.md, section 8c).
+
+batch:
+  on_item_failure: continue   # continue | stop (batch-schema.md, section 5)
+
+git:
+  branches:
+    working: "exec/{{plan-id}}"              # {{plan-id}} required
+    task: "exec/{{task-id}}-r{{iteration}}"   # {{task-id}} + {{iteration}} required
+  commit:
+    integration_subject: "[{{task-id}}] {{title}}"
+    finalization_subject: "[{{plan-id}}] Final integration of execution cycle"
+
+providers:
+  openspec:
+    version: ~2.0          # openspec CLI pin
+    schema: spec-driven    # workflow schema for openspec changes

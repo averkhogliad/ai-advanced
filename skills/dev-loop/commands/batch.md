@@ -38,7 +38,7 @@ Missing/inaccessible → reject with a reason; step 2 is not performed.
 | 2 | Resolve the source per `batch-schema.md`, section 2; build the queue (ids, titles, statements, `requires`) | Orchestrator | Empty queue or invalid entries (duplicate ids, `requires` to missing ids, empty statement) → reject with the itemized list; batch is not created |
 | 3 | Resolve `integration.strategy` from `dev-loop/config.yaml` (`../references/state-schema.md`, section 3a); `noop` → reject with the reason: the batch requires an integrating strategy (`batch-schema.md`, section 7) | Orchestrator | — |
 | 4 | Organizational Readiness Check, same as `/dev-loop exec` step 2 (`exec.md`) | Orchestrator | Failure → report with the list of unresolved items; batch is not created |
-| 5 | Create `.execution/batch.yaml` (status READY) with the queue snapshot; fix `integration_strategy` and `on_item_failure` (resolved from config; default `continue`) in it | Orchestrator | — |
+| 5 | Create `.execution/batch.yaml` (status READY) with the queue snapshot; fix `integration_strategy` and `on_item_failure` (resolved from config, defaults per `../references/state-schema.md`, section 3a) in it | Orchestrator | — |
 | 6 | Approval request: the full queue — per item: id, title, statement essence, `requires`; plus the failure policy and the integration strategy. Wait for explicit consent | Orchestrator | Refusal → delete `.execution/batch.yaml`, notification. Batch is not created |
 | 7 | Approval received → status RUNNING; `loop-log.md`: `BATCH_STARTED` | Orchestrator | Then — Workflow `../workflows/batch-loop.md` |
 

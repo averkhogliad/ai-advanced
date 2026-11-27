@@ -25,7 +25,8 @@ The approved task statement plus project context.
   initialize it autonomously.
 - The workflow schema is resolved from `dev-loop/config.yaml`
   (`providers.openspec.schema`; `../references/state-schema.md`, section 3a).
-  Key absent → `spec-driven`. Checks at start:
+  Key absent → the default of the key from `../references/config.defaults.yaml`.
+  Checks at start:
   - the schema exists in the project (`openspec schemas`) — otherwise a refusal
     with category EXTERNAL;
   - the schema defines the `design` and `tasks` artifacts

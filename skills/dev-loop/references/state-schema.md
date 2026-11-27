@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `dev-loop-state-schema`
-- version: 8
+- version: 9
 - owner: Orchestrator
 - scope: storage layout, state.yaml schema, log.md format, write and recovery protocol
 - required: none
@@ -182,13 +182,14 @@ Fill rules:
 ## 3a. Project configuration — `dev-loop/config.yaml`
 
 Location: `<repo-root>/dev-loop/config.yaml`. Git content: versioned, reviewed,
-migrated like any project file. The file is absent → all settings take the defaults
-recorded in the Skill files.
+migrated like any project file. The file is absent, or a key is absent → the default
+of that key recorded in `config.defaults.yaml` (this directory).
 
-Ownership: the `dev-loop` Skill owns the file's meaning; this document owns the
-format. The planning provider registry and contracts are owned by `providers/index.md`.
-Resolution rules of the provider are canonical in `../providers/index.md` (rule 3);
-this section owns the file format and location only.
+Ownership: the `dev-loop` Skill owns the file's meaning; this section owns the
+format, location, and precedence. Default values of the keys are owned by
+`config.defaults.yaml` — the single record; prose elsewhere states values
+informationally and defers to it. The planning provider registry and contracts are
+owned by `providers/index.md`; its resolution rules are canonical there (rule 3).
 
 ```yaml
 planning:
@@ -220,7 +221,7 @@ a failed validation is a rejection of the cycle creation, not a fallback. Commit
 templates govern the subject only; the commit body stays normative
 (`git-lifecycle.md`, sections 4 and 8).
 
-Precedence: defaults of the Skill files → `dev-loop/config.yaml` → per-cycle
+Precedence: defaults of `config.defaults.yaml` → `dev-loop/config.yaml` → per-cycle
 `state.yaml`. At cycle creation the resolved `planning_provider` is fixed in
 `state.yaml` and is immutable within the cycle: a config change applies to new
 cycles only.

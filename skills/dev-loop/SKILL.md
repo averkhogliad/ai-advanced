@@ -10,7 +10,7 @@ description: >
   Skill owns the process only.
 license: MIT
 compatibility: opencode
-version: 6
+version: 7
 status: approved
 metadata:
   layer: project
@@ -172,6 +172,7 @@ Confirmations follow the global protocol and the workflow's own phases.
 | `references/state-machine.md` | State transitions, guards, and transition conditions |
 | `references/git-lifecycle.md` | Git branches, worktrees, commits, integration, cleanup |
 | `references/batch-schema.md` | Batch layer: backlog format, queue sources, batch.yaml, batch states, failure policy, backlog synchronization |
+| `references/config.defaults.yaml` | Default values of the project configuration keys |
 | `commands/index.md` | Cycle command registry, shared command rules, notification formats |
 | `commands/<command>.md` | The behavior of the cycle command `<command>` |
 | `workflows/dev-loop.md` | The Dev Loop process algorithm |
