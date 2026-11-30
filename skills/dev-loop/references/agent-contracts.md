@@ -359,9 +359,13 @@ Rules:
 1. Written to `execution_dir`, never into the worktree.
 2. Observability only — not replay context (section 3). The authoritative output is the
    attempt-scoped `<role>-rN.md` report.
-3. Orchestrator reads `*-rN-s<active-seq>.state.yaml` for liveness: `last_heartbeat`
-   stale beyond `budget.heartbeat_timeout_min` is grounds for an infra-retry with
-   evidence (`state-machine.md`, section 5.2). The previous session's state file is
+3. Orchestrator reads `*-rN-s<active-seq>.state.yaml` for liveness: staleness is
+   `now − mtime` of the session's files (`state-schema.md`, section 4: mtime is the
+   primary liveness signal), never an age computed from the `last_heartbeat` stamp —
+   the stamp can be future-dated or otherwise malformed while the session is dead.
+   Staleness beyond `budget.heartbeat_timeout_min` is grounds for an infra-retry with
+   evidence (`state-machine.md`, section 5.2); the stamp value itself is report
+   evidence for comparisons only. The previous session's state file is
    preserved as the evidence of the failure.
 4. On stop (pause/cancel) the agent writes the final `status` to its session state file
    before stopping.

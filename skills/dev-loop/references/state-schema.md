@@ -282,8 +282,12 @@ report is processed as a wake-up through the standard audit events
 
 `SESSION_INTERRUPTED` — an active agent session ended without a Report and without the
 stop protocol (Aborted, external cancel, harness failure). Detail: session seq, how it
-ended, elapsed time (system clock vs the session start event), `last_heartbeat` age of
-the session's state file, disposition of the session's uncommitted changes. This event
+ended, elapsed time — computed from file mtimes (the session's earliest activity) or the
+dispatch record `at`, never from the child's stamp values: a future-dated stamp
+distorts elapsed, and the detail names which basis was used; staleness of the
+session's files by mtime, the `last_heartbeat` stamp is evidence for comparison only
+(`agent-contracts.md`, section 11, rule 3), disposition of the session's uncommitted
+changes. This event
 distinguishes a user/harness cancel from an agent failure and is the evidence base for
 the subsequent INFRA_RETRY.
 
@@ -306,9 +310,13 @@ commands run by the writer in the same step:
 
 | Runtime | Command |
 |---|---|
-| node | `new Date().toISOString()` |
-| PowerShell 5.1/7+ | `[DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ')` — the `-AsUtc` switch is prohibited: PowerShell 7+ only |
-| POSIX shell | `date -u +%Y-%m-%dT%H:%M:%SZ` |
+| node — preferred, every runtime where node runs (it already runs the watchdog) | `node <skill-dir>/scripts/utc-now.mjs` — prints one fresh `YYYY-MM-DDTHH:mm:ssZ` line; the writer passes that line unchanged into the entry. The script derives the stamp from the epoch and takes no arguments, so a local-clock offset cannot leak into it |
+| PowerShell 5.1/7+ (fallback where node is unavailable) | `[DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ')` — the `-AsUtc` switch is prohibited: PowerShell 7+ only; `DateTime.Now` is prohibited: it is the local clock |
+| POSIX shell (fallback where node is unavailable) | `date -u +%Y-%m-%dT%H:%M:%SZ` |
+
+The former node command `new Date().toISOString()` is superseded: it emits milliseconds
+(`...Tmm:ss.000Z`), which does not match the canonical format above and produced
+format drift in written stamps.
 
 No timezone offsets (`+03:00`), no placeholder values (`00:00:00Z` written before the
 actual moment), no estimating, reconstructing, or copying a time from memory: any of

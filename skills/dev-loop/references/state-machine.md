@@ -146,9 +146,11 @@ completed work goes through a follow-up task (Planner).
   recorded as the agent's error.
 - Facts on files decide, not harness notifications: an empty, late, or absent
   completion notification is not proof of death or life — the attempt's report file
-  `<role>-rN.md` and the session's heartbeat are. Report file present → no
-  interruption: at most an observability defect, no retry. No report and heartbeat
-  stale beyond the budget → `SESSION_INTERRUPTED` + retry. Conversely, a stop protocol
+  `<role>-rN.md` and the session's file activity (mtime; the `last_heartbeat` stamp
+  is report evidence, not a liveness signal — `agent-contracts.md`, section 11,
+  rule 3) are. Report file present → no
+  interruption: at most an observability defect, no retry. No report and mtime-based
+  staleness beyond the budget → `SESSION_INTERRUPTED` + retry. Conversely, a stop protocol
   or a timeout does not prove death either: a session may return a valid report after
   the stop window; the report file still decides.
 - The retry after an interruption is a fresh session (seq + 1) of the same attempt;

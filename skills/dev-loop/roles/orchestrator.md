@@ -38,11 +38,13 @@ mandatory extent (SKILL.md, section 3, rule 7).
    `<role>-rN-s<seq>.state.yaml`). Write the dispatch record of the launched session
    (`dispatch.json` / `gate/dispatch-qa.json` / `gate/dispatch-reviewer.json`,
    `agent-contracts.md`, section 12, rule 2) in the same step. Heartbeat checks against
-   `*-rN-s<active-seq>.state.yaml` run between task calls; while a harness task call
+   `*-rN-s<active-seq>.state.yaml` run between task calls; staleness is computed from the
+    session's file mtimes, not from the `last_heartbeat` stamp
+    (`agent-contracts.md`, section 11, rule 3); while a harness task call
    is in flight, Orchestrator is suspended and cannot poll — a session that returns
    without a Report (Aborted, cancel, harness failure) is handled by the interrupted
    session protocol (`state-machine.md`, section 5.2): record `SESSION_INTERRUPTED`
-   from facts (system clock, stale `last_heartbeat`, worktree state), then an
+   from facts (system clock, session file mtimes, worktree state), then an
    infra-retry with a fresh session. Append loop-lifecycle events to
    `.execution/loop-log.md` on each cycle status change.
    Session-type guidance (only if the harness distinguishes session types): review and
