@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `dev-loop-state-machine`
-- version: 5
+- version: 6
 - owner: Orchestrator
 - scope: states and transitions of the Dev Loop cycle and tasks; rules for counters and blockers
 - required: none
@@ -144,6 +144,13 @@ completed work goes through a follow-up task (Planner).
   first — `SESSION_INTERRUPTED` (`state-schema.md`, section 4), built from facts only.
   A user cancel of a hung session is an interruption, not an agent failure — never
   recorded as the agent's error.
+- Facts on files decide, not harness notifications: an empty, late, or absent
+  completion notification is not proof of death or life — the attempt's report file
+  `<role>-rN.md` and the session's heartbeat are. Report file present → no
+  interruption: at most an observability defect, no retry. No report and heartbeat
+  stale beyond the budget → `SESSION_INTERRUPTED` + retry. Conversely, a stop protocol
+  or a timeout does not prove death either: a session may return a valid report after
+  the stop window; the report file still decides.
 - The retry after an interruption is a fresh session (seq + 1) of the same attempt;
   resuming a dead session is prohibited.
 - Cap: 2 per attempt. Exhaustion → task BLOCKED, category EXTERNAL. No iteration is

@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `dev-loop-state-schema`
-- version: 10
+- version: 11
 - owner: Orchestrator
 - scope: storage layout, state.yaml schema, log.md format, write and recovery protocol
 - required: none
@@ -329,12 +329,16 @@ wake-up triggers the standard interrupted-session audit, never an automatic deci
 Rules:
 
 1. Start: entering RUNNING (cycle start or resume). `node <skill-dir>/scripts/watchdog.mjs
-   --dir <execution_dir> [--first-sec 120] [--timeout-min <budget.heartbeat_timeout_min>]
+   --dir <execution_dir> [--first-sec 300] [--timeout-min <budget.heartbeat_timeout_min>]
    [--max-lifetime-sec 21600] [--stop-file <execution_dir>/watchdog.stop]` — defaults:
-   first heartbeat 120 s, heartbeat timeout from `state.yaml` (`budget.heartbeat_timeout_min`,
-   fallback 7), poll 15 s, max lifetime 6 h. Started best-effort: an unavailable node or a
-   failed start is recorded in `log.md` (detail of the next event) and the cycle continues
-   on the reactive protocol — the watchdog never becomes a prerequisite.
+   first heartbeat 300 s (the 120 s default produced systematic false positives during
+   heavy context loading), heartbeat timeout from `state.yaml`
+   (`budget.heartbeat_timeout_min`, fallback 7), poll 15 s, max lifetime 6 h. Starting
+   the watchdog is a mandatory step of the RUNNING entry: a missed or skipped start —
+   including a skipped process step — is an Orchestrator process defect and is recorded
+   in `log.md` (detail of the next event) as soon as it is noticed. A genuinely failed
+   start (node unavailable) degrades the cycle to the reactive protocol; the watchdog is
+   never a prerequisite of the work, but its absence is never silent.
 2. The watchdog deletes `watchdog.stop` on read (its own only write). The stop file is a
    signal, not a cycle state change.
 3. GATE runs under the same watchdog: gate sessions carry dispatch records

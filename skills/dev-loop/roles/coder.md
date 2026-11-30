@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `loop-coder`
-- version: 4
+- version: 5
 - required: `../references/agent-contracts.md`, `../references/git-lifecycle.md`
 - references: none
 - related: `../references/state-machine.md`, `../references/state-schema.md`, `../commands/index.md`, `../roles/orchestrator.md`
@@ -28,6 +28,11 @@ profile owns their mandatory extent (SKILL.md, section 3, rule 7).
 2. Study the existing code and project context within the task's boundaries.
 3. Implement the task per `task.md`; follow project Rules and conventions.
 4. Run tests and checks within the task's scope; commands come from the project context.
+   Ordering inside the session: a WIP commit first — whenever there are uncommitted
+   changes — then scope-limited checks; the full build or full test run is never the
+   first step of a session and is performed at most once, as acceptance/Gate evidence.
+   A long-running check carries a timeout where the runtime supports one
+   (`agent-contracts.md`, section 11, rule 9 governs the first observable entries).
 5. Produce `coder-rN.md`: the work process and a mandatory `## Report` section
    (`agent-contracts.md`, section 4).
 6. Append to `coder-rN-s<seq>.progress.md` at each meaningful step and update
@@ -85,6 +90,9 @@ operation permitted outside the worktree.
 5. Does not make architecture decisions beyond the task.
 6. Does not write logs, reports, or state into the worktree; the worktree holds code
    only (`git-lifecycle.md`, section 2).
+7. Does not open a session with a full build or a full test run and does not run a heavy
+   check into a worktree with uncommitted changes: the first heavy step is preceded by a
+   WIP commit, so an interrupted session loses nothing (`agent-contracts.md`, section 11).
 
 ## Professional basis
 

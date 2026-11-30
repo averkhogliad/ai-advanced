@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `dev-loop-agent-contracts`
-- version: 7
+- version: 8
 - owner: Orchestrator
 - scope: input and output data formats of Dev Loop participants
 - required: none
@@ -373,11 +373,25 @@ Rules:
    (`state-schema.md`, section 4, Timestamp protocol) is mandatory; any other format —
    offsets (`+03:00`), placeholder values, a time estimated or copied from memory — is a
    contract defect: the defect gets recorded (remark in the report / wake-audit note), it
-   is never silently rewritten.
+   is never silently rewritten. A stamp more than 2 hours in the future relative to the
+   system clock is the same defect (it masks the real heartbeat age in elapsed/stale
+   computations): record it in the session's report or the wake-audit note; never
+   silently rewrite.
 7. A session that ended without the stop signal (Aborted, hang, harness failure) leaves
    its files as-is: the stale `last_heartbeat` is the incident evidence for
    `SESSION_INTERRUPTED`; rewriting or "completing" the files of a dead session is
    prohibited.
+8. A terminal `status` (`done | failed | blocked`) in the micro-state is written only in
+   the same step after (or together with) the authoritative report file `<role>-rN.md`
+   exists. A state file carrying a terminal status without the report file on disk is a
+   contract defect of that session; in the wake audit the session is not finished — the
+   audit rules by facts (`state-machine.md`, section 5.2), never by the state file's
+   claim.
+9. A session writes its first progress/state entries within the first minutes of its
+   run, before any build, full test run, or other multi-minute step; entering a
+   long-running command without a preceding state entry is prohibited. A dispatch
+   followed by silence until the first heavy step is the "first heartbeat missing"
+   failure mode (`scripts/watchdog.mjs`).
 
 ## 12. Watchdog report (Orchestrator input)
 
@@ -403,7 +417,9 @@ Rules:
    `gate/dispatch-qa.json` and `gate/dispatch-reviewer.json`; Planner:
    `<plan-id>/dispatch.json` with stem `planner`.
 3. A missing or failed watchdog does not halt the cycle (degrade): the Orchestrator
-   continues the reactive between-calls checks.
+   continues the reactive between-calls checks. A missing, failed, or never-started
+   watchdog is an Orchestrator process defect, recorded in `log.md` immediately
+   (`state-schema.md`, section 4a); a silent omission of the start step is prohibited.
 
 ## 13. Execution Plan (`plan.md`) — quality checklist
 

@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `dev-loop-batch-schema`
-- version: 2
+- version: 3
 - owner: Orchestrator
 - scope: the batch layer — backlog format, queue sources and snapshot, batch.yaml schema, batch states and transitions, failure policy, backlog synchronization
 - required: none
@@ -149,8 +149,11 @@ An item failure is classified:
   the finalization into the base branch failed by the item's own cause (conflict, red
   tests of the item's integration).
 - **Systemic**: the environment broke — repository unavailable, `.execution/` not
-  writable, planning-provider tooling dead, repeated infra failures across items. A
-  systemic failure does not belong to any single item.
+  writable, planning-provider tooling dead, repeated infra failures across items. Two
+  consecutive interruptions with Infra-retries inside one item's cycle (≥ 2
+  `SESSION_INTERRUPTED` + `INFRA_RETRY` pairs in a row in its `log.md`) are treated as
+  systemic too: the harness session layer is unreliable for this item.
+  A systemic failure does not belong to any single item.
 
 Routing:
 

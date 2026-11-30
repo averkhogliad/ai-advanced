@@ -51,7 +51,7 @@ function numArg(i, name, def) {
 }
 
 let dir = null;
-let firstSec = 120;
+let firstSec = 300;
 let timeoutMin = null; // resolved from state.yaml budget, fallback 7
 let timeoutSecOverride = null; // test convenience
 let pollSec = 15;
@@ -70,7 +70,7 @@ for (let i = 0; i < argv.length; i++) {
     default: fail(`unknown argument ${argv[i]}`);
   }
 }
-if (!dir) fail('missing --dir; ' + 'usage: node watchdog.mjs --dir <execution_dir> [--first-sec 120] [--timeout-min 7] [--timeout-sec N] [--poll-sec 15] [--max-lifetime-sec N] [--stop-file <path>]');
+if (!dir) fail('missing --dir; ' + 'usage: node watchdog.mjs --dir <execution_dir> [--first-sec 300] [--timeout-min 7] [--timeout-sec N] [--poll-sec 15] [--max-lifetime-sec N] [--stop-file <path>]');
 if (stopFile === null) stopFile = path.join(dir, 'watchdog.stop');
 
 const POLL_MS = Math.round(pollSec * 1000);

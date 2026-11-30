@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `loop-orchestrator`
-- version: 8
+- version: 9
 - required: `../commands/index.md`, `../references/state-schema.md`
 - references: `../references/state-machine.md`, `../references/git-lifecycle.md`, `../references/agent-contracts.md`, `../workflows/dev-loop.md`
 - related: `../roles/planner.md`
@@ -45,11 +45,17 @@ mandatory extent (SKILL.md, section 3, rule 7).
    from facts (system clock, stale `last_heartbeat`, worktree state), then an
    infra-retry with a fresh session. Append loop-lifecycle events to
    `.execution/loop-log.md` on each cycle status change.
+   Session-type guidance (only if the harness distinguishes session types): review and
+   gate sessions (Reviewer, Gate QA, Gate Reviewer, integration review) prefer the
+   lighter general-purpose session type with a compact replay prompt and a reduced
+   mandatory-reading list; heavyweight specialized types stay for Coder dispatches.
 
 5a. Watchdog: entering RUNNING (start or resume) starts the watchdog process
    `scripts/watchdog.mjs` as a background process of this session
-   (`state-schema.md`, section 4a) — best effort, its failure degrades to the reactive
-   protocol above and never halts the cycle. A watchdog completion (exit code + JSON
+   (`state-schema.md`, section 4a). The start is mandatory, not best effort: a
+   missed or skipped start — including a skipped process step — is a process defect of
+   this role, recorded in `log.md` as soon as noticed; a genuinely failed start degrades
+   the cycle to the reactive protocol below. A watchdog completion (exit code + JSON
    report, `agent-contracts.md`, section 12) is a wake-up, not a decision: run the
    standard liveness audit over the named child's state files, confirm or reject the
    anomaly, route by `state-machine.md`, section 5.2. On every other wake-up
