@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `dev-loop-git-lifecycle`
-- version: 6
+- version: 7
 - owner: Orchestrator
 - scope: branching, worktree, WIP commits, integration, pause/cancel, Git-operation safety
 - required: none
@@ -86,12 +86,52 @@ command accepts a filesystem path to act upon.
 | `2` | refused by a guard; nothing changed | blocker, category EXTERNAL, with `reason` and `detail` |
 | `3` | a started operation stopped (git refused, permissions) | stop and inspect `detail`; nothing is retried with a direct command |
 
-Guards — each is a refusal: identifier format; absolute path without `..`; no
-junction or symlink in the managed path; no filesystem root, home directory, temp
-base, repository, parent of the repository, `.git` or system directory as the
-target or as its ancestor; the cycle root outside the repository and marked by the
-script; only worktrees present in the script registry; `state.yaml` naming the
-same worktree as the registry.
+Guards — each is a refusal, before any change:
+
+1. An identifier matches `^[a-z0-9][a-z0-9-]{0,63}$`.
+2. A path is absolute, non-empty and contains no `..`.
+3. An existing target resolves to itself (`realpath`).
+4. No junction or symlink in the managed path below the base.
+5. The target is not a filesystem root, the home directory, the temp base, the
+   repository, a parent of the repository, `.git` or a system directory, and is not
+   an ancestor of any of them.
+6. The cycle root lies outside the repository.
+7. The target is a strict descendant of the cycle root, or exactly
+   `<repo-root>/.execution/<plan-id>`.
+8. An existing cycle root is either empty or marked by the script for the same plan
+   and the same real base.
+9. `worktree-remove` and `worktree-recreate` act only on a worktree present in the
+   script registry, registered in `git worktree list` of this repository, and named
+   by `state.yaml`.
+10. `branch-delete` acts only on `exec/<task-id>-r<N>` that is not the base, the
+    working branch or the current branch, and is not checked out in a worktree.
+
+Why: cleanup once removed files outside the project. The boundary is default-deny —
+the four zones of `../SKILL.md`, section 1.1, and nothing else. Path resolution,
+validation and deletion are deterministic code, not an agent decision.
+
+Records: the script writes the marker `.dev-loop-root.json` and the registry
+`.dev-loop-registry.json` in the cycle root (`state-schema.md`, sections 1 and 7).
+The marker records `plan_id`, `base_type` and the real base path; the base is
+re-resolved on every command and a mismatch is a refusal. The registry is the only
+source of "worktrees this Loop created": a worktree named in `state.yaml` but absent
+from the registry is a blocker, not a cleanup candidate.
+
+Version limit: only the default task-branch template `exec/<task-id>-r<N>` is
+accepted; a configured custom template is a blocker until the script supports it.
+
+Regression: `scripts/dev-loop-fs.smoke.mjs` — 53 checks over pure guard functions and
+throwaway fixtures under the OS temp dir: root resolution, adoption and refusal of
+existing directories, the cycle structure, worktree add/remove/rework/recreate,
+branch deletion, staged reset, the boundary check, a junction in the managed path and
+the argument surface. The suite never acts on a real project, the real cycle-root
+base, the home directory or a filesystem root.
+
+Residual risk: instructions and the script cannot stop an agent that writes its own
+deletion code (`node -e`, a raw shell command). That last line is the harness: deny
+destructive shell patterns and make the script directory read-only; for strong
+isolation run the agent under an OS account without access to user data. This layer
+is not configured yet.
 
 ## 3. WIP policy
 
@@ -194,6 +234,9 @@ review.
    `git worktree remove --force`, and any deletion outside the task worktree. An
    empty, relative or unresolvable path is a stop. A refusal of the script is
    reported as a blocker and is never worked around.
+9. Recovery after an out-of-bound deletion: stop writing to the affected disk; check
+   Windows shadow copies and restore points, File History and cloud version history;
+   for a repository, `git reflog` and `git fsck --lost-found`.
 
 ### 7a. Planning artifacts commit
 

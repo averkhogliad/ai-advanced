@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /**
- * dev-loop watchdog (plan: docs/plans/watchdog-ticker.md, variant A).
+ * dev-loop watchdog (design: references/state-schema.md, section 4a;
+ * variant A — passive ticker).
  *
  * Passive liveness ticker for one Dev Loop cycle. Started by the Orchestrator as a
  * long-running background process; in a healthy state prints nothing. On exit the

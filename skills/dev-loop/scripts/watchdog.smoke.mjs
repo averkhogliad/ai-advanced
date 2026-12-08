@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Smoke test for scripts/watchdog.mjs (plan: docs/plans/watchdog-ticker.md).
+ * Smoke test for scripts/watchdog.mjs (state-schema.md, section 4a).
  * Builds throwaway .execution-like fixtures in the OS temp dir, runs the watchdog
  * with tiny thresholds, asserts exit code + reason of the final JSON line.
  * Run: node scripts/watchdog.smoke.mjs

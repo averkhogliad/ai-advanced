@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `dev-loop-state-schema`
-- version: 15
+- version: 16
 - owner: Orchestrator
 - scope: storage layout, state.yaml schema, log.md format, write and recovery protocol
 - required: none
@@ -395,6 +395,30 @@ Rules:
    its lifecycle lives in `log.md` details and, on stop, in the optional
    `WATCHDOG_STOPPED` event.
 6. Thresholds are process tuning, not planning: changing them needs no plan version.
+
+Design notes:
+
+- The design is variant A — a passive background ticker; the Orchestrator is woken
+  only by a child completion or by an anomaly. It covers the failure mode that
+  completion events cannot see: a dispatched child that dies silently. In the run of
+  2026-11-26 three children died; detection took 23–31 minutes and came from user
+  prompts. A per-tick subagent was rejected — one model turn per tick, jitter and
+  session noise; vendor automation was rejected — lock-in. The transport was proven
+  by a background node timer (`setTimeout`, 45 s) whose completion the harness
+  delivered with stdout.
+- mtime is the primary liveness signal: a malformed `last_heartbeat` cannot hide a
+  hang. The 300 s first-heartbeat window replaces the original 120 s, which produced
+  false positives during heavy context loading. A false positive costs one
+  infra-retry; the iteration counter is not spent (cap 2 per attempt).
+- Parent liveness is not read from `ppid` (unreliable on Windows); an orphaned ticker
+  is bounded by `--max-lifetime-sec` (6 h).
+- A missing, failed or never-started watchdog degrades the cycle to the reactive
+  between-calls checks and is recorded as a process defect; node absent is a
+  degradation, not a cycle failure.
+- Regression: `scripts/watchdog.smoke.mjs` runs 9 fixtures under the OS temp dir:
+  healthy silence, stale heartbeat, missing first heartbeat, a superseded session, a
+  dispatch seq with only older files, stop file, paused and completed cycles, and an
+  unreadable directory. It asserts the exit code and the JSON line.
 
 ## 5. Write protocol (WAL)
 

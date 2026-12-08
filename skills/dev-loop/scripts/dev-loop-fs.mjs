@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * dev-loop filesystem guard (plan: docs/plans/dev-loop-fs-guards.md).
+ * dev-loop filesystem guard (contract: references/git-lifecycle.md, section 2a).
  *
  * Single entry point for the filesystem-mutating mechanics of the Loop: the
  * cycle root, the cycle structure, task worktrees, task branches, the staged
