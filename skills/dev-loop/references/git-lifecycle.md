@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `dev-loop-git-lifecycle`
-- version: 5
+- version: 6
 - owner: Orchestrator
 - scope: branching, worktree, WIP commits, integration, pause/cancel, Git-operation safety
 - required: none
@@ -41,28 +41,57 @@ Rules:
 
 ## 2. Worktree
 
-1. One worktree per active task; created at `READY → RUNNING`, path under
-   `worktrees_root`.
-2. `worktrees_root` — a directory outside the user's repository; fixed in state.yaml
-   at cycle creation (resolution: `state-schema.md`, section 3a — `git.worktrees_root`,
-   or the temp default when the key is `null`); the project's .gitignore is not
-   changed. The Orchestrator creates the directory (with parent directories) if it is
-   absent at the readiness check (`commands/exec.md`, step 2).
+Every operation of this section is performed by
+`node <skill-dir>/scripts/dev-loop-fs.mjs <command>` (section 2a); the agent never
+creates or removes a worktree with a direct filesystem or git command.
+
+1. One worktree per active task; created at `READY → RUNNING` by `worktree-add`
+   (`--plan`, `--task`, `--iteration`), path `<cycle root>/<task-id>-r<N>`.
+2. Cycle root — `<base>/<plan-id>`, where `base` is `git.worktrees_root` or, when
+   the key is `null`, `<temp>/opencode/dev-loop` (`state-schema.md`, section 3a).
+   `root-resolve` computes, validates and creates it at the readiness check and
+   writes the marker `.dev-loop-root.json`; the resolved path is fixed in
+   `state.yaml` as `worktrees_root`. The root lies outside the user's repository;
+   the project's .gitignore is not changed.
 3. The worktree holds code only. Reports, progress logs, and state files are written to
    `.execution/` (via `execution_dir`), never into the worktree. Reuse (REWORK) and
    deletion (DONE) of a worktree do not affect them.
-4. REWORK of the same task — the worktree is reused, reset to the new task branch.
-5. Deletion — after `DONE` (the task branch and worktree are no longer needed; history
-   is in `.execution/`).
-6. User worktrees are not identified by name — only own ones per state.yaml.
+4. REWORK of the same task — `worktree-add` with the new iteration: the script removes
+   the previous worktree of the task (refusing while it holds uncommitted changes)
+   and creates a new one for the new task branch.
+5. Deletion — after `DONE`: `worktree-remove` (`git worktree remove` without
+   `--force`; uncommitted changes stop the removal) and `branch-delete`
+   (`git branch -d`). The cycle root is never deleted.
+6. User worktrees are not identified by name — the script acts only on worktrees it
+   has recorded in its own registry.
 7. A missing worktree directory of an active task — an external deletion (a temp
    cleanup service is a known cause for the temp default; `state-schema.md`,
-   section 3a). At the next resume or integrity check the Orchestrator recreates it
-   empty at the fixed path (`git worktree prune` for the stale registration, then
-   `git worktree add <path> <task-branch>`), records a `WORKTREE_RECREATED` event in
-   log.md (task, reason, state of the task branch), and the attempt continues from
-   the task-branch HEAD. Uncommitted changes are not recoverable; the event states
-   this.
+   section 3a). At the next resume or integrity check the Orchestrator runs
+   `worktree-recreate`: the script prunes the stale registration, recreates the
+   worktree from the task branch and returns the `WORKTREE_RECREATED` event (task,
+   reason, state of the task branch); the attempt continues from the task-branch
+   HEAD. Uncommitted changes are not recoverable; the event states this.
+
+### 2a. Guard script
+
+`scripts/dev-loop-fs.mjs` owns the filesystem mechanics of the Loop. Commands:
+`root-resolve`, `cycle-create`, `cycle-remove`, `worktree-add`, `worktree-remove`,
+`worktree-recreate`, `branch-delete`, `reset-staged`, `fs-check`. Common arguments:
+`--repo <path>`, `--plan <id>`, `--task <id>`, `--iteration <n>`, `--dry-run`. No
+command accepts a filesystem path to act upon.
+
+| Exit | Meaning | Handling |
+|---|---|---|
+| `0` | done; one JSON line with the result and, where applicable, a `git_op` event for `log.md` | append the `git_op` to `log.md`; use the returned paths |
+| `2` | refused by a guard; nothing changed | blocker, category EXTERNAL, with `reason` and `detail` |
+| `3` | a started operation stopped (git refused, permissions) | stop and inspect `detail`; nothing is retried with a direct command |
+
+Guards — each is a refusal: identifier format; absolute path without `..`; no
+junction or symlink in the managed path; no filesystem root, home directory, temp
+base, repository, parent of the repository, `.git` or system directory as the
+target or as its ancestor; the cycle root outside the repository and marked by the
+script; only worktrees present in the script registry; `state.yaml` naming the
+same worktree as the registry.
 
 ## 3. WIP policy
 
@@ -97,8 +126,9 @@ with the reason, routing by blocker classification:
    `agent-contracts.md`, section 8). After `resolved` — repeat the squash-merge, it goes
    clean.
 3. Tests of the affected scope on the staged state.
-4. Red tests: staged reset (`git restore --staged .` + `git checkout -- .`), task
-   `INTEGRATION → REWORK` after Planner triage. The working branch is not affected.
+4. Red tests: staged reset by `reset-staged` (section 2a: only the staged paths
+   return to HEAD; unstaged changes stop the reset), task `INTEGRATION → REWORK` after
+   Planner triage. The working branch is not affected.
 5. Green tests: task `INTEGRATION → INTEGRATED` (changes staged, awaiting review).
 6. Integration review in a narrow scope: staged diff (`git diff --cached`) and Report
    sections of tasks whose areas overlap. A full re-pass of the task's code is not
@@ -108,9 +138,10 @@ with the reason, routing by blocker classification:
    `[<task-id>] <title>`), body: link to the plan, attempt number, review verdict
    (the `GIT_OP` event carries the same `verdict_ref` as the staging). Task
    `INTEGRATED → DONE`.
-8. Review fail: staged reset, task `INTEGRATED → REWORK` by the route in
-   `state-machine.md`. No commit was made, the working branch is clean.
-9. `DONE`: delete the task branch, delete the worktree. `GIT_OP` event in log.md.
+8. Review fail: staged reset by `reset-staged`, task `INTEGRATED → REWORK` by the
+   route in `state-machine.md`. No commit was made, the working branch is clean.
+9. `DONE`: `worktree-remove`, then `branch-delete` (section 2a); the `GIT_OP`
+   events returned by the script go to log.md.
 
 Semantics: `INTEGRATED` = staged without a commit. `DONE` = a commit that passed
 review.
@@ -130,7 +161,9 @@ review.
    changes.
 2. Uncommitted changes are preserved: a WIP commit into the task branch — by the coder
    on stop, otherwise by Orchestrator on cleanup. Do not lose uncommitted changes.
-3. Only the cycle's worktree directories are deleted per the list from state.yaml.
+3. Only the cycle's worktrees named in both `state.yaml` and the guard-script
+   registry are deleted, by `worktree-remove` (section 2a). The cycle root is never
+   deleted.
 4. Task branches with commits are preserved — attempt results are in them.
 5. The working branch is preserved with all integrated commits.
 6. User resources are not touched: own ones are identified per state.yaml.
@@ -144,8 +177,9 @@ review.
 2. Working branch: history rewrite is prohibited — `commit --amend`, `rebase`,
    `reset --hard` on the working branch are not applied.
 3. Task branch: `rebase` is allowed only to Integration Agent on conflict resolution.
-4. Resource deletion — only per the list in state.yaml and only after a recorded event
-   in log.md.
+4. Resource deletion — only through `scripts/dev-loop-fs.mjs` (section 2a), only for
+   worktrees named in both `state.yaml` and the script registry, and only after a
+   recorded event in log.md.
 5. Every Git operation by Orchestrator ends with a `GIT_OP` event: what, on what, result.
    Integration staging and task-branch commits additionally carry `verdict_ref`
    (section 4).
@@ -154,6 +188,12 @@ review.
    branch to the remote fixed in `state.yaml` — that push only, that branch only.
 7. Other parallel changes do not enter a task's commit: work is done in an isolated
    worktree from the branch point.
+8. Destructive operations are confined to the guard script. Prohibited for every
+   agent: `rm -rf`, `rm -r`, `Remove-Item -Recurse`, `rmdir /s`,
+   `[System.IO.Directory]::Delete(path, true)`, `git clean`, `git reset --hard`,
+   `git worktree remove --force`, and any deletion outside the task worktree. An
+   empty, relative or unresolvable path is a stop. A refusal of the script is
+   reported as a blocker and is never worked around.
 
 ### 7a. Planning artifacts commit
 
@@ -211,7 +251,7 @@ Common preconditions (every strategy):
    Integration Agent only by an explicit follow-up; this is not a task attempt). The
    working branch and `.execution/` are preserved.
 4. Run the project's full verification suite on the staged state.
-5. Red tests: `git restore --staged .` + `git checkout -- .`; the working branch is
+5. Red tests: staged reset by `reset-staged` (section 2a); the working branch is
    not affected; the cycle remains `COMPLETED`, but finalization is recorded as
    failed (`GIT_OP`) and the local base branch is returned to its pre-finalization
    commit. Escalate as a PLAN/EXTERNAL block outside the cycle; do not silently
@@ -269,12 +309,11 @@ batch start (`batch-schema.md`, section 7).
 ### Closing rules (every strategy)
 
 1. Cleanup after finalization: task branches and worktrees were already deleted at
-   task `DONE`; the working branch and `.execution/` are preserved; `index.md` gets
-   the final base-branch commit hash (or the PR reference, or the noop record) and
-   the completion date. If the resolved `worktrees_root` (`state-schema.md`,
-   section 3a) is empty and sits under the platform temp base
-   (`<temp>/opencode/dev-loop/`), the Orchestrator deletes it; a root outside the
-   temp base is never deleted.
+   task `DONE` (section 2a); the working branch and `.execution/` are preserved;
+   `index.md` gets the final base-branch commit hash (or the PR reference, or the
+   noop record) and the completion date. The cycle root is never deleted: the Loop
+   does not delete `worktrees_root`, its parents or any directory under the temp
+   base.
 2. The working branch is never force-deleted or rewritten; if the user later merges
    through an external tool, the Loop's commit in `base_branch` remains the single
    squash point (section 1).

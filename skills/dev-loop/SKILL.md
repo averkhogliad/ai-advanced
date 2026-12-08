@@ -10,7 +10,7 @@ description: >
   Skill owns the process only.
 license: MIT
 compatibility: opencode
-version: 10
+version: 11
 status: approved
 metadata:
   layer: project
@@ -44,6 +44,33 @@ Single source rules — no duplication:
 
 If a rule appears in two places, the dedicated reference file wins; report the
 duplication as a defect of this Skill.
+
+### 1.1 Filesystem boundary
+
+The Loop mutates files only inside four zones; everything else is denied by default
+(`references/git-lifecycle.md`, section 7, rule 8):
+
+| Zone | Path | Access |
+|---|---|---|
+| Repository | `<repo-root>` | per the role contract; `.git` only through git and the guard script |
+| Cycle structure | `<repo-root>/.execution/<plan-id>` | created and removed only by `scripts/dev-loop-fs.mjs` |
+| Cycle root | `<base>/<plan-id>` — `base` is `git.worktrees_root` or `<temp>/opencode/dev-loop` | only `scripts/dev-loop-fs.mjs`; task worktrees live inside |
+| Skill directory | `<skill-dir>` | read only |
+
+Rules:
+
+1. Every operation that creates or removes a directory, a worktree or a branch, and
+   the staged reset, goes through `node <skill-dir>/scripts/dev-loop-fs.mjs`
+   (`references/git-lifecycle.md`, section 2a). The agent passes identifiers, never
+   paths.
+2. Direct recursive deletion (`rm -rf`, `Remove-Item -Recurse`, `rmdir /s`),
+   `git clean`, `git reset --hard` and `git worktree remove --force` are prohibited
+   in every role and every session.
+3. An empty, relative or unresolvable path is a stop, never a deletion target.
+4. A refusal of the guard script (exit 2) or its failure (exit 3) is a blocker
+   reported to the user; it is never worked around with a direct command.
+5. A destructive action outside the task worktree requires a separate user
+   confirmation, whatever the cycle Approval covered.
 
 ## 2. When to load
 

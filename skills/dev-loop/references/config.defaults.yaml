@@ -20,7 +20,7 @@ git:
   branches:
     working: "exec/{{plan-id}}"              # {{plan-id}} required
     task: "exec/{{task-id}}-r{{iteration}}"   # {{task-id}} + {{iteration}} required
-  worktrees_root: null     # null → temp default (state-schema.md, section 3a); or an absolute path outside the repository
+  worktrees_root: null     # null = base <temp>/opencode/dev-loop; or an absolute path used as the base. The cycle root is <base>/<plan-id> (state-schema.md, section 3a)
   commit:
     integration_subject: "[{{task-id}}] {{title}}"
     finalization_subject: "[{{plan-id}}] Final integration of execution cycle"

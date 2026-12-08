@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `dev-loop-state-schema`
-- version: 14
+- version: 15
 - owner: Orchestrator
 - scope: storage layout, state.yaml schema, log.md format, write and recovery protocol
 - required: none
@@ -65,6 +65,10 @@ Rules:
 - The git worktree holds code only. Reports, progress logs, and state files live in
   `.execution/`, never in the worktree. Worktree deletion (DONE) and reset (REWORK)
   do not touch them.
+- The cycle root (`<base>/<plan-id>`, outside the repository) carries the marker
+  `.dev-loop-root.json` and the registry `.dev-loop-registry.json`. Both are written
+  only by `scripts/dev-loop-fs.mjs` (`git-lifecycle.md`, section 2a) and are never
+  edited by an agent.
 - Per attempt, the authoritative report `<role>-rN.md` is attempt-scoped (one file,
   continued across sessions of the same attempt). Per session, two observability files:
   `<role>-rN-s<seq>.progress.md` (append-only step log) and
@@ -175,13 +179,16 @@ Fill rules:
 
 - All fields are mandatory. Not-applicable — `null` with a comment.
 - `updated` — from the system clock at write time (timestamp rule, section 4).
-- `worktrees_root` — a directory outside the user's repository; resolved at cycle
-  creation from `git.worktrees_root` (section 3a: the configured path, or the temp
-  default when the key is `null`); changing the project's .gitignore is not required.
+- `worktrees_root` — the cycle root `<base>/<plan-id>`, where `base` is
+  `git.worktrees_root` or the temp default (section 3a). It is resolved, validated and
+  created by `root-resolve` at the readiness check (`git-lifecycle.md`, section 2a)
+  and fixed in `state.yaml` from the output of that command. Changing the project's
+  .gitignore is not required.
 - `execution_dir` — absolute path to `<repo-root>/.execution/<plan-id>`. Passed to
   subagents at launch so they can write reports, progress, and state from inside a
   worktree whose cwd is elsewhere. Excluding it from version control is the user's
-  responsibility; the Loop does not check.
+  responsibility; the Loop does not check. The directory is created and removed only
+  by `cycle-create` and `cycle-remove` (`git-lifecycle.md`, section 2a).
 - `blockers` — only active blockers. Resolved blockers are removed from the list;
   history remains in log.md.
 - DONE tasks remain in `tasks` until the end of the cycle (needed for dependency
@@ -245,15 +252,16 @@ a failed validation is a rejection of the cycle creation, not a fallback. Commit
 templates govern the subject only; the commit body stays normative
 (`git-lifecycle.md`, sections 4 and 8).
 
-Worktrees root (`git.worktrees_root`): `null` (default) — the Orchestrator resolves
-the directory at cycle creation to the platform temp location with a plan-id subtree:
-Windows — `%TEMP%\opencode\dev-loop\<plan-id>`, POSIX —
-`/tmp/opencode/dev-loop/<plan-id>`. A non-null value — an absolute path outside the
-repository, used as-is. The resolved path is fixed in `state.yaml` as
-`worktrees_root` and is immutable within the cycle. In either case the root lies
-outside the user's repository and the project's `.gitignore` is not changed. Temp
-cleanup services are a known risk for the default (`git-lifecycle.md`, section 2):
-for long-lived cycles a persistent configured path is recommended.
+Worktrees base (`git.worktrees_root`): `null` (default) — the platform temp location
+`<temp>/opencode/dev-loop` (Windows — `%TEMP%\opencode\dev-loop`, POSIX —
+`/tmp/opencode/dev-loop`). A non-null value — an absolute path used as the base. In
+both cases the cycle root is `<base>/<plan-id>`: it is resolved, validated and created
+by `root-resolve` (`git-lifecycle.md`, section 2a), lies outside the user's
+repository, is marked by the script, and is fixed in `state.yaml` as
+`worktrees_root`, immutable within the cycle. The project's `.gitignore` is not
+changed. The base and the cycle root are never deleted by the Loop. Temp cleanup
+services are a known risk for the default (`git-lifecycle.md`, section 2): for
+long-lived cycles a persistent configured base is recommended.
 
 Precedence: defaults of `config.defaults.yaml` → `dev-loop/config.yaml` → per-cycle
 `state.yaml`. At cycle creation the resolved `planning_provider` is fixed in
@@ -438,6 +446,7 @@ integrity check reduces to comparing `state.yaml` with `log.md` and verifying
 | `integration.md`, `integration-s*.progress.md`, `integration-s*.state.yaml` | Integration Agent |
 | `reset-rN.md` | Planner |
 | `gate/*.md`, `gate/*-s*.progress.md`, `gate/*-s*.state.yaml` | Gate QA / Gate Reviewer of the corresponding round |
+| `.dev-loop-root.json`, `.dev-loop-registry.json` (cycle root) | `scripts/dev-loop-fs.mjs` only; never edited by an agent |
 
 - Orchestrator does not edit subagents' files. It reads `*-rN-s*.state.yaml` of the
   active session for liveness checks (heartbeat staleness); it does not write progress
@@ -483,5 +492,9 @@ Every mutation command starts with step 0:
 1. Read `index.md`, `state.yaml`, the tail of `log.md`.
 2. Perform the consistency check per section 6.
 3. Close incomplete mutations before any command action.
+4. Run `fs-check` (`scripts/dev-loop-fs.mjs`) on every mutation command and in
+   `/dev-loop status`: every path of `state.yaml` lies inside the allowed zones
+   (`../SKILL.md`, section 1.1). A violation is a stop and a RECOVERY_FAILED
+   notification; it is never repaired by a direct filesystem command.
 
 `/dev-loop status` — read only; checks are performed, no mutations.

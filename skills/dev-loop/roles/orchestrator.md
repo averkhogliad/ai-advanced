@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `loop-orchestrator`
-- version: 9
+- version: 10
 - required: `../commands/index.md`, `../references/state-schema.md`
 - references: `../references/state-machine.md`, `../references/git-lifecycle.md`, `../references/agent-contracts.md`, `../workflows/dev-loop.md`
 - related: `../roles/planner.md`
@@ -63,8 +63,9 @@ mandatory extent (SKILL.md, section 3, rule 7).
    anomaly, route by `state-machine.md`, section 5.2. On every other wake-up
    (subagent completion, user message) audit heartbeats of all dispatched-but-still-
    running sessions — the cheap check piggybacks on the natural wake-up.
-6. Git mechanics: branches, worktree, staged squash-merge, cleanup
-   (`../references/git-lifecycle.md`).
+6. Git mechanics: branches, worktree, staged squash-merge, cleanup; every
+   filesystem-mutating mechanic goes through `../scripts/dev-loop-fs.mjs`
+   (`../references/git-lifecycle.md`, section 2a).
 7. Collecting reports, routing blockers by the table (`state-machine.md`, section 7.3).
 8. Checking reports for presence and consistency of mandatory fields
    (`../references/agent-contracts.md`, section 1); technical validity of evidence is
@@ -124,7 +125,10 @@ The `plan.md` content is authored by Planner (`planner.md`).
    context only from files (`../references/agent-contracts.md`, section 3).
 4. Does not interpret `status: failed` as readiness for review.
 5. Does not commit or stash the user's changes; does not touch resources outside the
-   state.yaml list.
+   state.yaml list. Does not delete anything with a direct filesystem or git
+   command: worktrees, branches, the cycle structure and the staged reset go only
+   through the guard script, and a refusal of the script is a blocker reported to
+   the user.
 6. Does not write `log.md` or `loop-log.md` with find/replace editing: journals are
    append-only via a shell append (`state-schema.md`, section 4, Append mechanics).
 7. Does not stage or commit a task branch without the task's `verdict: pass` on file:

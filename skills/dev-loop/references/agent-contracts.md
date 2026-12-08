@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `dev-loop-agent-contracts`
-- version: 8
+- version: 9
 - owner: Orchestrator
 - scope: input and output data formats of Dev Loop participants
 - required: none
@@ -396,6 +396,11 @@ Rules:
    long-running command without a preceding state entry is prohibited. A dispatch
    followed by silence until the first heavy step is the "first heartbeat missing"
    failure mode (`scripts/watchdog.mjs`).
+10. A session writes only inside its own zone: the task worktree and, for reports,
+    progress and state, `execution_dir`. It never deletes outside that zone and never
+    runs `git clean`, `git reset --hard` or a recursive delete command
+    (`git-lifecycle.md`, section 7, rule 8). A destructive action outside the zone is
+    a Blocker with a user decision, never an autonomous step.
 
 ## 12. Watchdog report (Orchestrator input)
 

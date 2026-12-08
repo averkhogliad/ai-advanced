@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `dev-loop-command-status`
-- version: 3
+- version: 4
 - owner: Orchestrator
 - scope: behavior of the read-only command `/dev-loop status`
 - required: `../references/state-schema.md`
@@ -21,7 +21,9 @@ Output:
   (from `state.yaml` and the active session's `*-rN-s<seq>.state.yaml`);
 - active agents; blockers from state.yaml;
 - last 10 events of log.md;
-- git: working branch, active worktrees and task branches.
+- git: working branch, active worktrees and task branches;
+- filesystem boundary: result of `fs-check` (`scripts/dev-loop-fs.mjs`) for the
+  active or named cycle. Violations are reported, never repaired.
 
 With an active batch (`.execution/batch.yaml` exists) the batch block is shown first:
 batch id, status, source, queue position, per-item table (id, title, status,

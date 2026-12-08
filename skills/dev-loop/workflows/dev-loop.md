@@ -5,7 +5,7 @@
 - id: `dev-loop`
 - name: Dev Loop
 - purpose: managed execution of an approved task statement through specialized agents with verifiable results
-- version: 5
+- version: 6
 - scope: cycle execution from the RUNNING status to a terminal state
 - owner: Orchestrator
 - participants: Orchestrator, Planner, Coder, Reviewer, Integration Agent, Gate QA, Gate Reviewer
@@ -70,8 +70,9 @@ The dispatch loop is explicit: STEP_01 → STEP_02 repeat until an exit conditio
      BLOCKED, category EXTERNAL, the session is not launched. Resolution of the domain
      into competence and specialization happens inside the coder session per the
      session role-routing rule; a resolution failure there is reported by the subagent
-     as a Blocker with category EXTERNAL. Create a task branch from the HEAD of the
-     working branch and a worktree (`git-lifecycle.md`, sections 1–2); `task.md` from
+      as a Blocker with category EXTERNAL. Create the task branch and the worktree by
+      `worktree-add` (`git-lifecycle.md`, section 2a; a refusal makes the task BLOCKED,
+      category EXTERNAL) and write the returned path into `state.yaml`; `task.md` from
      the plan; transition READY → RUNNING (`iteration` = 1, `infra_retries` = 0);
      launch a Coder session with the replay context (`agent-contracts.md`, section 3).
   4. Write the dispatch record (`agent-contracts.md`, section 12, rule 2) and, at
@@ -138,7 +139,7 @@ The dispatch loop is explicit: STEP_01 → STEP_02 repeat until an exit conditio
      (STEP_04); PLAN outside authority or iteration limit → BLOCKED (STEP_06).
   5. Green → INTEGRATED.
   6. Integration review (narrow scope, separate Reviewer session): `pass` → commit
-     `[<task-id>] <title>`, DONE, delete the task branch and worktree, GIT_OP event
+     `[<task-id>] <title>`, DONE, remove the worktree and the task branch by the guard script (`worktree-remove`, `branch-delete`), GIT_OP events
      with `verdict_ref: tasks/<ID>/reviewer-rN.md` → STEP_01; `fail` → staged reset;
      Planner triage → REWORK (STEP_04) or BLOCKED (STEP_06).
 - Check: the working branch after step 6 contains only verified commits.

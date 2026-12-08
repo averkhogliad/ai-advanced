@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `loop-integration-agent`
-- version: 3
+- version: 4
 - required: `../references/agent-contracts.md`, `../references/git-lifecycle.md`
 - references: none
 - related: `../references/state-machine.md`
@@ -53,6 +53,8 @@ edges, the profile owns their mandatory extent (SKILL.md, section 3, rule 7).
    (`agent-contracts.md`, section 11).
 4. Does not expand the scope beyond conflict resolution; incidental defects are a remark
    in the report, not a fix.
+5. Does not delete files or run `git clean` or `git reset --hard`; conflict
+   resolution edits the task branch only (`git-lifecycle.md`, section 7, rule 8).
 
 ## Professional basis
 

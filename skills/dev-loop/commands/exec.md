@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `dev-loop-command-exec`
-- version: 5
+- version: 6
 - owner: Orchestrator
 - scope: behavior of the cycle-start command `/dev-loop exec` and of the continuation branch from `PLANNED`
 - required: `../references/state-schema.md`, `../references/state-machine.md`, `../references/git-lifecycle.md`
@@ -25,10 +25,10 @@ step 2 is not performed.
 | # | Step | Actor | Outcome |
 |---|---|---|---|
 | 1 | Registry, per the lanes (`../references/state-machine.md`, section 1a). A cycle in RUNNING/GATE/PAUSED, or dev-origin BLOCKED, holds the dev lane → reject: plan_id + link to `/dev-loop status`. A cycle in PLANNING holds the planning lane → reject: the interactive planning session is single. No PLANNED cycles → step 2 (new cycle). PLANNED cycles exist: argument names an existing PLANNED plan-id → its continuation branch (below); no argument and exactly one PLANNED cycle → its continuation branch; no argument and several PLANNED cycles → reject with the list of plan-ids (`/dev-loop exec <plan-id>` to choose). Executing a new statement while PLANNED cycles are parked is allowed | Orchestrator | — |
-| 2 | Organizational Readiness Check: repository accessible; git correct; working dir and branch determined; no uncommitted changes; `worktrees_root` resolved per `state-schema.md`, section 3a (`git.worktrees_root`, or the temp default when `null`), created if absent, writable; `.execution/` writable | Orchestrator | Failure → report with the list of unresolved items; cycle is not created |
+| 2 | Organizational Readiness Check: repository accessible; git correct; working dir and branch determined; no uncommitted changes; `plan-id` assigned (format `^[a-z0-9][a-z0-9-]{0,63}$`) and the cycle root resolved by `root-resolve` (`git-lifecycle.md`, section 2a); `.execution/` writable | Orchestrator | Failure or guard refusal → report with the list of unresolved items; cycle is not created |
 | 3 | Substantive Readiness Check with clarification rounds: goal, requirements, result, acceptance criteria, constraints, risks, non-goals — complete and consistent. Cycle dependencies of the statement (`precondition_cycles`) are cross-checked against `.execution/index.md`: a dependency whose cycle is CANCELLED or unresolvable is a material gap to clarify, never a recorded assumption (`../roles/planner.md`, Readiness stage). Material gaps → clarifying questions to the user in rounds (at most 3), answers recorded into the statement draft; gaps remaining after the cap → explicit "as is" decision: the user accepts the statement with the open questions recorded in it, or the cycle is not created (`../roles/planner.md`, Readiness stage) | Planner | Gap closed → step 4; refused or "as is" declined → cycle is not created |
-| 4 | Create `.execution/<plan-id>/` (state.yaml status READY, log.md, index.md entry), event READINESS_PASSED | Orchestrator | — |
-| 5 | Approval request: show the final task statement (goal, result, criteria, risks and mitigations), wait for explicit consent | Orchestrator | Refusal → delete the cycle structure, APPROVAL_DENIED notification. Cycle is not created |
+| 4 | Create `.execution/<plan-id>/` by `cycle-create` (state.yaml status READY with `worktrees_root` taken from the `root-resolve` output, log.md, index.md entry), event READINESS_PASSED | Orchestrator | — |
+| 5 | Approval request: show the final task statement (goal, result, criteria, risks and mitigations), wait for explicit consent | Orchestrator | Refusal → `cycle-remove`, APPROVAL_DENIED notification. Cycle is not created |
 | 6 | Approval received → event APPROVAL, status PLANNING | Orchestrator | — |
 | 7 | Execution Plan into `plan.md` by the planning provider resolved from `dev-loop/config.yaml` (registry and contracts: `../providers/index.md`; the resolved provider is fixed in `state.yaml` as `planning_provider`); the provider's planning-artifact id is fixed in `state.yaml` as `planning_ref` (`state-schema.md`, section 3); then the plan quality checklist (`../references/agent-contracts.md`, section 13) — blocking together with the provider's own gate | Planner | Problem requiring the user → step 8; plan ready → step 9 |
 | 8 | Status BLOCKED, notification with the reason | Orchestrator | User decision → `/dev-loop resume` |

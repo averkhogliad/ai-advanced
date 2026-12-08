@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `loop-coder`
-- version: 5
+- version: 6
 - required: `../references/agent-contracts.md`, `../references/git-lifecycle.md`
 - references: none
 - related: `../references/state-machine.md`, `../references/state-schema.md`, `../commands/index.md`, `../roles/orchestrator.md`
@@ -63,6 +63,12 @@ perform an operation outside the worktree; change the statement or acceptance cr
 change project Specs; run a command outside the task's scope (e.g. DB migrations,
 infrastructure changes).
 
+Destructive actions keep the global confirmation: deleting anything outside the task
+worktree, or any recursive deletion, requires a separate user decision and is never
+performed inside the cycle. `git clean`, `git reset --hard`, `Remove-Item -Recurse`
+and `rm -rf` are prohibited; the worktree is created and removed only by the
+Orchestrator through `scripts/dev-loop-fs.mjs`.
+
 ## Input
 
 `task.md`; Report sections of the latest `coder-rN.md`, `reviewer-rN.md`; `reset-rN.md`;
@@ -93,6 +99,9 @@ operation permitted outside the worktree.
 7. Does not open a session with a full build or a full test run and does not run a heavy
    check into a worktree with uncommitted changes: the first heavy step is preceded by a
    WIP commit, so an interrupted session loses nothing (`agent-contracts.md`, section 11).
+8. Does not delete files or directories outside the task worktree and does not run
+   `git clean`, `git reset --hard` or a recursive delete command (`git-lifecycle.md`,
+   section 7, rule 8).
 
 ## Professional basis
 
