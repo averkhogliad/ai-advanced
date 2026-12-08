@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `dev-loop-command-exec`
-- version: 3
+- version: 5
 - owner: Orchestrator
 - scope: behavior of the cycle-start command `/dev-loop exec` and of the continuation branch from `PLANNED`
 - required: `../references/state-schema.md`, `../references/state-machine.md`, `../references/git-lifecycle.md`
@@ -25,14 +25,14 @@ step 2 is not performed.
 | # | Step | Actor | Outcome |
 |---|---|---|---|
 | 1 | Registry, per the lanes (`../references/state-machine.md`, section 1a). A cycle in RUNNING/GATE/PAUSED, or dev-origin BLOCKED, holds the dev lane → reject: plan_id + link to `/dev-loop status`. A cycle in PLANNING holds the planning lane → reject: the interactive planning session is single. No PLANNED cycles → step 2 (new cycle). PLANNED cycles exist: argument names an existing PLANNED plan-id → its continuation branch (below); no argument and exactly one PLANNED cycle → its continuation branch; no argument and several PLANNED cycles → reject with the list of plan-ids (`/dev-loop exec <plan-id>` to choose). Executing a new statement while PLANNED cycles are parked is allowed | Orchestrator | — |
-| 2 | Organizational Readiness Check: repository accessible; git correct; working dir and branch determined; no uncommitted changes; `worktrees_root` available for worktree creation; `.execution/` writable | Orchestrator | Failure → report with the list of unresolved items; cycle is not created |
+| 2 | Organizational Readiness Check: repository accessible; git correct; working dir and branch determined; no uncommitted changes; `worktrees_root` resolved per `state-schema.md`, section 3a (`git.worktrees_root`, or the temp default when `null`), created if absent, writable; `.execution/` writable | Orchestrator | Failure → report with the list of unresolved items; cycle is not created |
 | 3 | Substantive Readiness Check with clarification rounds: goal, requirements, result, acceptance criteria, constraints, risks, non-goals — complete and consistent. Cycle dependencies of the statement (`precondition_cycles`) are cross-checked against `.execution/index.md`: a dependency whose cycle is CANCELLED or unresolvable is a material gap to clarify, never a recorded assumption (`../roles/planner.md`, Readiness stage). Material gaps → clarifying questions to the user in rounds (at most 3), answers recorded into the statement draft; gaps remaining after the cap → explicit "as is" decision: the user accepts the statement with the open questions recorded in it, or the cycle is not created (`../roles/planner.md`, Readiness stage) | Planner | Gap closed → step 4; refused or "as is" declined → cycle is not created |
 | 4 | Create `.execution/<plan-id>/` (state.yaml status READY, log.md, index.md entry), event READINESS_PASSED | Orchestrator | — |
 | 5 | Approval request: show the final task statement (goal, result, criteria, risks and mitigations), wait for explicit consent | Orchestrator | Refusal → delete the cycle structure, APPROVAL_DENIED notification. Cycle is not created |
 | 6 | Approval received → event APPROVAL, status PLANNING | Orchestrator | — |
 | 7 | Execution Plan into `plan.md` by the planning provider resolved from `dev-loop/config.yaml` (registry and contracts: `../providers/index.md`; the resolved provider is fixed in `state.yaml` as `planning_provider`); the provider's planning-artifact id is fixed in `state.yaml` as `planning_ref` (`state-schema.md`, section 3); then the plan quality checklist (`../references/agent-contracts.md`, section 13) — blocking together with the provider's own gate | Planner | Problem requiring the user → step 8; plan ready → step 9 |
 | 8 | Status BLOCKED, notification with the reason | Orchestrator | User decision → `/dev-loop resume` |
-| 9 | Create the working branch `exec/<plan-id>`; fix `plan_base` (the current base-branch HEAD) in `state.yaml`; status RUNNING; PLAN_READY notification (plan, subtasks, dependencies, parallelization, number of coders) | Orchestrator | Then — Workflow `../workflows/dev-loop.md` |
+| 9 | Create the working branch `exec/<plan-id>`; planning artifacts commit per `git-lifecycle.md` section 7a — a versioned provider artifact is committed onto the base branch before `plan_base` is fixed; fix `plan_base` (the current base-branch HEAD — after section 7a, the artifact commit itself) in `state.yaml`; status RUNNING; PLAN_READY notification (plan, subtasks, dependencies, parallelization, number of coders) | Orchestrator | Then — Workflow `../workflows/dev-loop.md` |
 
 ## Continuation branch (step 1: a named or unambiguous cycle in status PLANNED)
 
@@ -41,10 +41,22 @@ step 2 is not performed.
    - every `precondition_cycles` plan-id is COMPLETED (`state.yaml`,
      `state-schema.md`, section 3);
    - `plan_base` equals the current base-branch HEAD. A moved base is not a defect —
-     the plan was made against older code: Planner verifies the plan against the
-     current base (areas, preconditions, task file sets), revision per
-     `state-schema.md`, section 2 when material. The verification is blocking: the
-     status stays PLANNED until it passes.
+     the shift is classified by the commits in the range `plan_base..HEAD` of the
+     base branch:
+     - meta shift — every commit in the range touches only meta paths: `.execution/`,
+       `dev-loop/`, and the versioned planning-artifact directories of the providers
+       (`providers/index.md`; openspec — `openspec/`). Source, build, dependency, and
+       test files are outside the range. Orchestrator re-fixes `plan_base` to the
+       current HEAD and records a `PLAN_BASE_SHIFT` event (`state-schema.md`,
+       section 4; cause `meta-shift`; detail: old and new `plan_base`, range); no
+       plan verification runs; the branch continues.
+     - substantive shift — anything else. Planner verifies the plan against the
+       current base (areas, preconditions, task file sets), revision per
+       `state-schema.md`, section 2 when material. The verification is blocking: the
+       status stays PLANNED until it passes. On pass — Orchestrator re-fixes
+       `plan_base` to the current HEAD with a `PLAN_BASE_SHIFT` event (cause
+       `verification-pass`), so the guard does not trigger again for the same base
+       on a re-execution of the cycle.
 2. The plan is already approved and present (`plan.md`, PLAN_READY sent); Approval is
    not requested again.
 3. Create the working branch `exec/<plan-id>`; status PLANNED → RUNNING; PLAN_READY

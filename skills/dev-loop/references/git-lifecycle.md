@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `dev-loop-git-lifecycle`
-- version: 3
+- version: 5
 - owner: Orchestrator
 - scope: branching, worktree, WIP commits, integration, pause/cancel, Git-operation safety
 - required: none
@@ -43,8 +43,11 @@ Rules:
 
 1. One worktree per active task; created at `READY → RUNNING`, path under
    `worktrees_root`.
-2. `worktrees_root` — a directory outside the user's repository; fixed in state.yaml;
-   the project's .gitignore is not changed.
+2. `worktrees_root` — a directory outside the user's repository; fixed in state.yaml
+   at cycle creation (resolution: `state-schema.md`, section 3a — `git.worktrees_root`,
+   or the temp default when the key is `null`); the project's .gitignore is not
+   changed. The Orchestrator creates the directory (with parent directories) if it is
+   absent at the readiness check (`commands/exec.md`, step 2).
 3. The worktree holds code only. Reports, progress logs, and state files are written to
    `.execution/` (via `execution_dir`), never into the worktree. Reuse (REWORK) and
    deletion (DONE) of a worktree do not affect them.
@@ -52,6 +55,14 @@ Rules:
 5. Deletion — after `DONE` (the task branch and worktree are no longer needed; history
    is in `.execution/`).
 6. User worktrees are not identified by name — only own ones per state.yaml.
+7. A missing worktree directory of an active task — an external deletion (a temp
+   cleanup service is a known cause for the temp default; `state-schema.md`,
+   section 3a). At the next resume or integrity check the Orchestrator recreates it
+   empty at the fixed path (`git worktree prune` for the stale registration, then
+   `git worktree add <path> <task-branch>`), records a `WORKTREE_RECREATED` event in
+   log.md (task, reason, state of the task branch), and the attempt continues from
+   the task-branch HEAD. Uncommitted changes are not recoverable; the event states
+   this.
 
 ## 3. WIP policy
 
@@ -144,6 +155,32 @@ review.
 7. Other parallel changes do not enter a task's commit: work is done in an isolated
    worktree from the branch point.
 
+### 7a. Planning artifacts commit
+
+At PLAN_READY the planning output enters the base-branch history before `plan_base`
+is fixed (`commands/plan.md` step 10, `commands/exec.md` step 9), when the planning
+provider's artifact lives in the versioned tree (`providers/index.md`; for the
+openspec provider the change directory `openspec/changes/<planning_ref>/`). Purpose:
+the exec continuation guard then compares `plan_base` with a HEAD that already
+contains the cycle's own planning commit — the plan does not appear to be "made
+against older code" because of its own artifacts. Owner — Orchestrator.
+
+1. A provider artifact of the cycle exists (`planning_ref` is not `null`) →
+   Orchestrator stages exactly the artifact paths created or modified by this cycle's
+   planning that are not ignored by git (`git add <paths>` per path — never a broad
+   `git add`; a git-ignored path is skipped and the skip is recorded), commits onto
+   the base branch, and records a `GIT_OP` event with the commit hash.
+2. No versioned artifact (provider `builtin`, `planning_ref` `null`), or all artifact
+   paths are ignored by git → no commit. The fact and the reason are recorded in the
+   detail of the `PLAN_READY` event; `plan_base` is fixed to the current base-branch
+   HEAD.
+3. Selective staging only. The user's uncommitted changes (rule 1) are not staged,
+   stashed, or committed; `push` is not performed (rule 6).
+4. `plan_base` is fixed to the base-branch HEAD after this section: with the artifact
+   committed, `plan_base` is the artifact commit itself. `.execution/` is never
+   committed by the Loop (`state-schema.md`, section 1: the user is responsible for
+   excluding it).
+
 ## 8. Post-cycle finalization (integration into base)
 
 Finalization happens after the cycle reaches `COMPLETED`. It integrates the cycle's
@@ -234,7 +271,10 @@ batch start (`batch-schema.md`, section 7).
 1. Cleanup after finalization: task branches and worktrees were already deleted at
    task `DONE`; the working branch and `.execution/` are preserved; `index.md` gets
    the final base-branch commit hash (or the PR reference, or the noop record) and
-   the completion date.
+   the completion date. If the resolved `worktrees_root` (`state-schema.md`,
+   section 3a) is empty and sits under the platform temp base
+   (`<temp>/opencode/dev-loop/`), the Orchestrator deletes it; a root outside the
+   temp base is never deleted.
 2. The working branch is never force-deleted or rewritten; if the user later merges
    through an external tool, the Loop's commit in `base_branch` remains the single
    squash point (section 1).

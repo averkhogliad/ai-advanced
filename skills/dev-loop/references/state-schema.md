@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `dev-loop-state-schema`
-- version: 11
+- version: 14
 - owner: Orchestrator
 - scope: storage layout, state.yaml schema, log.md format, write and recovery protocol
 - required: none
@@ -122,7 +122,8 @@ planning_provider: builtin # resolved from dev-loop/config.yaml at cycle creatio
 planning_ref: null         # provider's planning-artifact id (e.g. the openspec change id); null for builtin;
                            # fixed during PLANNING, immutable in the cycle (providers/<id>.md)
 plan_base: null            # base commit the plan was validated against; fixed at PLAN_READY (commands/plan.md
-                           # step 10 / commands/exec.md step 9); guard at the exec continuation branch
+                           # step 10 / commands/exec.md step 9), after the planning-artifacts commit
+                           # (git-lifecycle.md, section 7a); guard at the exec continuation branch
 precondition_cycles: []    # plan-ids that must be COMPLETED before this cycle may run (commands/exec.md,
                            # continuation branch); parked, never blocks planning
 integration:
@@ -174,8 +175,9 @@ Fill rules:
 
 - All fields are mandatory. Not-applicable — `null` with a comment.
 - `updated` — from the system clock at write time (timestamp rule, section 4).
-- `worktrees_root` — a directory outside the user's repository; changing the project's
-  .gitignore is not required.
+- `worktrees_root` — a directory outside the user's repository; resolved at cycle
+  creation from `git.worktrees_root` (section 3a: the configured path, or the temp
+  default when the key is `null`); changing the project's .gitignore is not required.
 - `execution_dir` — absolute path to `<repo-root>/.execution/<plan-id>`. Passed to
   subagents at launch so they can write reports, progress, and state from inside a
   worktree whose cwd is elsewhere. Excluding it from version control is the user's
@@ -189,9 +191,12 @@ Fill rules:
   snapshot), or the statement-referenced change id. Absent in older cycle files —
   read as `null` (recovery, section 6); a `null` binding for a provider that creates
   artifacts is an integrity defect (state-machine.md, section 8, invariant 8).
-- `plan_base` — the base commit at PLAN_READY. The exec continuation branch compares
-  it with the current base-branch HEAD; a diverged base is not a defect — it triggers
-  a blocking plan verification (commands/exec.md, continuation branch).
+- `plan_base` — the base commit at PLAN_READY, fixed after the planning-artifacts
+  commit (`git-lifecycle.md`, section 7a). The exec continuation branch compares it
+  with the current base-branch HEAD; a moved base is not a defect — the shift is
+  classified and resolved by the continuation branch of `commands/exec.md`: a meta
+  shift is re-fixed without verification, a substantive shift triggers a blocking
+  plan verification with a re-fix on pass. Resolution — the `PLAN_BASE_SHIFT` event.
 - `precondition_cycles` — recorded from the statement at the Readiness Check
   (`../roles/planner.md`, Readiness stage). Missing plan-ids (never planned, CANCELLED)
   are a readiness gap; existing but unexecuted PLANNED plan-ids block only the exec
@@ -221,6 +226,7 @@ git:
   branches:
     working: "exec/{{plan-id}}"
     task: "exec/{{task-id}}-r{{iteration}}"
+  worktrees_root: null      # null → temp default; or an absolute path outside the repository
   commit:
     integration_subject: "[{{task-id}}] {{title}}"
     finalization_subject: "[{{plan-id}}] Final integration of execution cycle"
@@ -238,6 +244,16 @@ and `{{iteration}}`; the resolved names pass git ref-format. An unknown placehol
 a failed validation is a rejection of the cycle creation, not a fallback. Commit
 templates govern the subject only; the commit body stays normative
 (`git-lifecycle.md`, sections 4 and 8).
+
+Worktrees root (`git.worktrees_root`): `null` (default) — the Orchestrator resolves
+the directory at cycle creation to the platform temp location with a plan-id subtree:
+Windows — `%TEMP%\opencode\dev-loop\<plan-id>`, POSIX —
+`/tmp/opencode/dev-loop/<plan-id>`. A non-null value — an absolute path outside the
+repository, used as-is. The resolved path is fixed in `state.yaml` as
+`worktrees_root` and is immutable within the cycle. In either case the root lies
+outside the user's repository and the project's `.gitignore` is not changed. Temp
+cleanup services are a known risk for the default (`git-lifecycle.md`, section 2):
+for long-lived cycles a persistent configured path is recommended.
 
 Precedence: defaults of `config.defaults.yaml` → `dev-loop/config.yaml` → per-cycle
 `state.yaml`. At cycle creation the resolved `planning_provider` is fixed in
@@ -271,8 +287,21 @@ Examples:
 
 Mandatory events: READINESS_PASSED, APPROVAL, APPROVAL_DENIED, PAUSE_REQUEST,
 CANCEL_REQUEST, FORCED_STOP, SESSION_INTERRUPTED, PLAN_UPDATED, TASK_UPDATED,
-TRANSITION, INFRA_RETRY, BLOCKER_REPORTED, UNBLOCK, GATE_ROUND, GATE_RESULT, PAUSED,
-RESUMED, CANCELLED, GIT_OP, RECOVERY, ROLLBACK, RECOVERY_FAILED.
+TRANSITION, PLAN_BASE_SHIFT, WORKTREE_RECREATED, INFRA_RETRY, BLOCKER_REPORTED,
+UNBLOCK, GATE_ROUND, GATE_RESULT, PAUSED, RESUMED, CANCELLED, GIT_OP, RECOVERY,
+ROLLBACK, RECOVERY_FAILED.
+
+`PLAN_BASE_SHIFT` — a base-branch shift at the exec continuation branch
+(`../commands/exec.md`, continuation branch), resolved in the same command run:
+cause `meta-shift` (the range `plan_base..HEAD` touches only meta paths:
+`plan_base` is re-fixed without verification) or `verification-pass` (the blocking
+plan verification passed: `plan_base` is re-fixed to the current HEAD). Detail:
+old and new `plan_base`, the commit range. Subject — `loop`.
+
+`WORKTREE_RECREATED` — a missing worktree directory of an active task was recreated
+at the fixed path (`git-lifecycle.md`, section 2, rule 7). Detail: task id, reason,
+state of the task branch (HEAD, clean/dirty); uncommitted changes are not recoverable
+and the event states this. Subject — task-id.
 
 Optional event: `WATCHDOG_STOPPED` — the watchdog process stopped
 (`agent-contracts.md`, section 12): reason from its JSON report (silent stop

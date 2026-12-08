@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `dev-loop-command-cancel`
-- version: 4
+- version: 5
 - owner: Orchestrator
 - scope: behavior of the terminating command `/dev-loop cancel`
 - required: `../references/state-schema.md`, `../references/git-lifecycle.md`
@@ -22,9 +22,11 @@ active batch exists. Shared command rules and notification formats — `index.md
 3. Do not start new Git operations; complete started ones.
 4. Preserve uncommitted changes: WIP commit into the task branch — by the coder on
    stop, otherwise by Orchestrator on cleanup. Do not lose uncommitted changes.
-5. Delete only the cycle's worktree directories per the state.yaml list. Task branches
-   with commits are preserved (attempt results are in them). The working branch is
-   preserved.
+5. Delete only the cycle's worktree directories per the state.yaml list. If the
+   resolved `worktrees_root` (`state-schema.md`, section 3a) is left empty and sits
+   under the platform temp base (`<temp>/opencode/dev-loop/`), delete it; a root
+   outside the temp base is never deleted. Task branches with commits are preserved
+   (attempt results are in them). The working branch is preserved.
 6. Do not touch user resources: own ones — only per the state.yaml list.
 7. Status CANCELLED, event CANCELLED, final notification: preserved branches, deleted
    worktrees, working branch state; for a provider with planning artifacts — the

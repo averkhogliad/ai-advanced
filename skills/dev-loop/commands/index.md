@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `dev-loop-commands`
-- version: 6
+- version: 7
 - owner: Orchestrator
 - scope: command registry, shared command rules, notification formats
 - required: `../references/state-schema.md`
@@ -62,6 +62,7 @@ Action required: <no | what is required from the user>
 | APPROVAL_REQUEST | final task statement shown | yes: consent or refusal |
 | APPROVAL_DENIED | Approval refused, structure deleted | no |
 | PLAN_READY | plan shown: subtasks, dependencies, parallelization | in `/dev-loop plan`: yes — the cycle is parked; `/dev-loop exec <plan-id>` to run or leave parked. In `/dev-loop exec`: no, informational (RUNNING follows) |
+| PLAN_BASE_SHIFT | exec continuation: base-branch shift resolved — meta-only drift auto re-fixed, or plan verification passed and `plan_base` re-fixed | no, informational |
 | TASK_STARTED | a subagent starts a task: task id, role/specialization, attempt, session | no, informational |
 | ATTEMPT_COMPLETE | an attempt finishes: task id, role, outcome (`done|failed|blocked`), brief of what was done | no, informational |
 | TASK_BLOCKED | task BLOCKED: category, what to decide | yes on PLAN/EXTERNAL |

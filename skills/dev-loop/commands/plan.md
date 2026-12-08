@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `dev-loop-command-plan`
-- version: 4
+- version: 5
 - owner: Orchestrator
 - scope: behavior of the planning-only command `/dev-loop plan`
 - required: `../references/state-schema.md`, `../references/state-machine.md`, `../providers/index.md`, and the file of the resolved provider in `../providers/`
@@ -43,13 +43,15 @@ a reason; step 2 is not performed.
 | 7 | Resolve the planning provider per `../providers/index.md`, rule 3. Unknown provider id → reject with the reason; the structure is deleted | Orchestrator | — |
 | 8 | Execution Plan into `plan.md` by the contract of the resolved provider (`../providers/index.md`); the provider's planning-artifact id is fixed in `state.yaml` as `planning_ref` (`state-schema.md`, section 3); then the plan quality checklist (`../references/agent-contracts.md`, section 13) — blocking. The provider's own gate (for example `openspec validate`) and the checklist are both blocking, neither replaces the other: a failed check → Planner rework within PLANNING; after 2 failed attempts (per gate) → BLOCKED with the category per the cause | Planner | Problem requiring the user → step 9; plan ready → step 10 |
 | 9 | Status BLOCKED, notification with the reason | Orchestrator | User decision → `/dev-loop resume` |
-| 10 | PLAN_READY notification (plan, subtasks, dependencies, parallelization); fix `plan_base` (the current base-branch HEAD) in `state.yaml`; loop-log `PLAN_READY`; status PLANNED. Stop — the cycle is parked: planning the next task is not blocked | Orchestrator | Continuation — `/dev-loop exec <plan-id>` (continuation branch, `exec.md`) |
+| 10 | PLAN_READY notification (plan, subtasks, dependencies, parallelization); planning artifacts commit per `git-lifecycle.md` section 7a — a versioned provider artifact is committed onto the base branch before `plan_base` is fixed; fix `plan_base` (the current base-branch HEAD — after section 7a, the artifact commit itself) in `state.yaml`; loop-log `PLAN_READY`; status PLANNED. Stop — the cycle is parked: planning the next task is not blocked | Orchestrator | Continuation — `/dev-loop exec <plan-id>` (continuation branch, `exec.md`) |
 
 ## Out of scope of this command
 
 Working branch, task branches, worktrees, coder sessions, review, integration, Gate —
 all of it starts only in `/dev-loop exec`. A cycle in `PLANNED` holds no Git resources
-besides the repository itself; `/dev-loop pause` does not apply to it (no active
+besides the repository itself; the only Git mutation of planning is the planning
+artifacts commit onto the base branch (`git-lifecycle.md`, section 7a) — it creates no
+branches and no worktrees. `/dev-loop pause` does not apply to it (no active
 agents), `/dev-loop cancel` and `/dev-loop status` do.
 
 ## Plan revision before execution (status PLANNED)

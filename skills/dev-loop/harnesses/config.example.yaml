@@ -16,6 +16,8 @@ integration:
 #   on_item_failure: continue   # continue | stop; default continue (batch-schema.md, section 5)
 
 git:
+  # worktrees_root: null                # default: temp dir with a plan-id subtree (state-schema.md, section 3a)
+  # worktrees_root: D:/dev-loop-tools   # override: absolute path outside the repository; never deleted by the Loop
   branches:
     working: "exec/{{plan-id}}"
     task: "exec/{{task-id}}-r{{iteration}}"

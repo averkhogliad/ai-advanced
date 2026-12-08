@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `dev-loop-state-machine`
-- version: 6
+- version: 8
 - owner: Orchestrator
 - scope: states and transitions of the Dev Loop cycle and tasks; rules for counters and blockers
 - required: none
@@ -58,9 +58,9 @@ only if its origin is `PLANNING`.
 |---|---|
 | `INIT → READY` | both Readiness Checks passed; the fact is fixed by the READINESS_PASSED event when the cycle structure is created |
 | `READY → PLANNING` | Approval received, the fact recorded in log |
-| `PLANNING → RUNNING` | Execution Plan created, user informed (PLAN_READY notification); `planning_ref` and `plan_base` fixed in state.yaml (`state-schema.md`, section 3) |
+| `PLANNING → RUNNING` | Execution Plan created, user informed (PLAN_READY notification); planning artifacts commit (`git-lifecycle.md`, section 7a); `planning_ref` and `plan_base` fixed in state.yaml (`state-schema.md`, section 3) |
 | `PLANNING → PLANNED` | `/dev-loop plan` only: plan created, PLAN_READY sent (`../commands/plan.md`) |
-| `PLANNED → RUNNING` | `/dev-loop exec <plan-id>` continuation branch; no repeated Approval (`commands/index.md`); guards before it: `precondition_cycles` all COMPLETED, `plan_base` verified against the current base (drift → blocking plan verification per `../commands/exec.md`, continuation branch) |
+| `PLANNED → RUNNING` | `/dev-loop exec <plan-id>` continuation branch; no repeated Approval (`commands/index.md`); guards before it: `precondition_cycles` all COMPLETED, `plan_base` verified against the current base (drift → classification per `../commands/exec.md`, continuation branch: meta shift → `PLAN_BASE_SHIFT` re-fix without verification; otherwise → blocking plan verification, `PLAN_BASE_SHIFT` on pass) |
 | `PLANNED → BLOCKED` | provider gate exhausted (2 attempts) or a planning problem requiring a user decision |
 | `PLANNED → CANCELLED` | allowed: `/dev-loop cancel`; no agent sessions, only the cycle structure is removed |
 | `PLANNING → BLOCKED` | Planner found a problem requiring a user decision |
@@ -229,7 +229,9 @@ Orchestrator executes the routing table and makes no technical decisions.
 3. Orchestrator does not treat `status: failed` as readiness for review.
 4. No task is in two active statuses at once.
 5. Active worktrees and branches correspond to tasks in statuses
-   RUNNING/REVIEW/REWORK/INTEGRATION/INTEGRATED.
+   RUNNING/REVIEW/REWORK/INTEGRATION/INTEGRATED. A missing worktree directory is not
+   a defect of this invariant when it is recovered per `git-lifecycle.md`,
+   section 2, rule 7 (`WORKTREE_RECREATED`).
 6. A commit in the working branch is created only after tests and integration review
    have passed.
 7. Lanes (section 1a) hold: at most one cycle in `PLANNING`, at most one in
