@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `dev-loop-state-schema`
-- version: 17
+- version: 18
 - owner: Orchestrator
 - scope: storage layout, state.yaml schema, log.md format, write and recovery protocol
 - required: none
@@ -31,7 +31,7 @@ mandatory loading follows `../SKILL.md`, section 4.
     log.md                     # append-only event journal (WAL) of this cycle
     dispatch.json              # Orchestrator: Planner session dispatch record (stem "planner")
     pending-restart.json       # Orchestrator: tasks whose session died silently and need an INFRA_RETRY on the next wake-up (section 4b)
-    command-launch.marker      # Orchestrator: the command currently in flight, so a turn that dies silently is re-run on the next message (section 4c)
+    command-launch.marker      # Orchestrator: the command currently in flight, so an active phase that dies silently is re-run on the next message (section 4c)
     watchdog.stop              # Orchestrator: stop marker; consumed (deleted) by the watchdog on read
     tasks/
       <task-id>/
@@ -255,8 +255,10 @@ templates govern the subject only; the commit body stays normative
 (`git-lifecycle.md`, sections 4 and 8).
 
 Worktrees base (`git.worktrees_root`): `null` (default) — the platform temp location
-`<temp>/opencode/dev-loop` (Windows — `%TEMP%\opencode\dev-loop`, POSIX —
-`/tmp/opencode/dev-loop`). A non-null value — an absolute path used as the base. In
+`<temp>/dev-loop` (Windows — `%TEMP%\dev-loop`, POSIX — `/tmp/dev-loop`; a per-harness
+execution adapter may pin a concrete base by setting `git.worktrees_root`,
+`agent-contracts.md`, section 14). A non-null value — an absolute path used as the
+base. In
 both cases the cycle root is `<base>/<plan-id>`: it is resolved, validated and created
 by `root-resolve` (`git-lifecycle.md`, section 2a), lies outside the user's
 repository, is marked by the script, and is fixed in `state.yaml` as
@@ -367,8 +369,9 @@ evidence comparisons.
 
 ## 4a. Watchdog protocol
 
-The watchdog (`scripts/watchdog.mjs`, node stdlib) is a background process of the
-Orchestrator session: while the cycle is RUNNING or GATE it periodically audits the
+The watchdog (`scripts/watchdog.mjs`, node stdlib) is a tracked background process of
+the Orchestrator session (vocabulary: `agent-contracts.md`, section 14): while the
+cycle is RUNNING or GATE it periodically audits the
 liveness of dispatched child sessions and exits with a JSON report
 (`agent-contracts.md`, section 12). In a healthy state it prints nothing; an anomaly
 wake-up triggers the standard interrupted-session audit, never an automatic decision.
@@ -404,9 +407,9 @@ Design notes:
   only by a child completion or by an anomaly. It covers the failure mode that
   completion events cannot see: a dispatched child that dies silently. In the run of
   2026-11-26 three children died; detection took 23–31 minutes and came from user
-  prompts. A per-tick subagent was rejected — one model turn per tick, jitter and
+  prompts. A per-tick subagent was rejected — one model request per tick, jitter and
   session noise; vendor automation was rejected — lock-in. The transport was proven
-  by a background node timer (`setTimeout`, 45 s) whose completion the harness
+  by a background node timer (`setTimeout`, 45 s) whose completion the runtime
   delivered with stdout.
 - mtime is the primary liveness signal: a malformed `last_heartbeat` cannot hide a
   hang. The 300 s first-heartbeat window replaces the original 120 s, which produced
@@ -416,7 +419,9 @@ Design notes:
   is bounded by `--max-lifetime-sec` (6 h).
 - A missing, failed or never-started watchdog degrades the cycle to the reactive
   between-calls checks and is recorded as a process defect; node absent is a
-  degradation, not a cycle failure.
+  degradation, not a cycle failure. A runtime without the tracked-background-process
+  capability (no completion delivery) equals a failed start — the same degrade
+  (`agent-contracts.md`, section 14).
 - Regression: `scripts/watchdog.smoke.mjs` runs 9 fixtures under the OS temp dir:
   healthy silence, stale heartbeat, missing first heartbeat, a superseded session, a
   dispatch seq with only older files, stop file, paused and completed cycles, and an
@@ -458,8 +463,9 @@ Protocol:
 1. On a confirmed `SESSION_INTERRUPTED` (liveness audit, watchdog exit-2, or
    `liveness-check` verdict `stale`/`missing_first_beat`), the Orchestrator
    records a request: `restart-requests --op add --task <id> --reason <facts>`.
-2. Step 0 of every wake-up (any user message, any `background-result`, any
-   watchdog report, and the RUNNING entry of the workflow): `restart-requests
+2. Step 0 of every wake-up (any user message, any child-completion notification, any
+   background-process completion or watchdog report, any
+   timer, and the RUNNING entry of the workflow): `restart-requests
    --op list`; for every entry, apply the INFRA_RETRY routing
    (`state-machine.md`, section 5.2) — dispatch a fresh session for that
    attempt — then `--op clear --task <id>`. The retry runs BEFORE any other
@@ -469,14 +475,14 @@ Protocol:
 
 ## 4c. Command launch marker (`command-launch.marker`)
 
-A turn that dies silently mid-command (provider stream abort, process death)
-leaves no idle outcome and no error — the user re-sends the command and the
-Orchestrator treats it as a new invocation. The marker makes the death
-observable and the recovery automatic.
+An active phase that dies mid-command (provider stream abort, process death;
+vocabulary: `agent-contracts.md`, section 14) leaves no outcome and no error —
+a re-send of the command by the user must not read as a new invocation. The marker
+makes the death observable and the recovery automatic, using only the marker's own
+presence and the Orchestrator's in-flight knowledge, not harness-level phase records.
 
 Location: `.execution/<plan-id>/command-launch.marker`. Owner: Orchestrator.
-Format — one JSON object written at the start of a mutation command, deleted at
-the command's natural end (idle with a final answer):
+Format — one JSON object written at the start of a mutation command:
 
 ```json
 { "command": "exec", "plan_id": "<plan-id>", "started_at": "2026-12-09T07:59:22Z", "args_digest": "sha256:..." }
@@ -484,18 +490,22 @@ the command's natural end (idle with a final answer):
 
 Protocol:
 
-1. Step 1 of every mutation command (`commands/index.md`, step 0): if a marker
-   exists and its `started_at` is older than the last `idle`/`updated` of this
-   cycle, the previous turn died — re-run the marked command from the marker
-   (continuation semantics for `exec`, restart for `plan`), then overwrite
-   the marker. If the marker exists and the turn is still in flight (you were
-   woken by a child result), leave it.
+1. At the start of a mutation command, check the cycle's marker:
+   - the marker was written by the current active phase of this same command →
+     in flight; leave it;
+   - otherwise the phase that wrote it ended without deleting it — and by the
+     deletion rules below the only such end is a silent death mid-command:
+     recover the marked command (continuation semantics for `exec`, restart for
+     `plan`), then overwrite the marker.
 2. Write the marker for the command you are about to run.
-3. Delete the marker on a clean command end (final notification sent, idle).
+3. Delete the marker at every end of the command's active phase: the natural end
+   (final notification sent) and any deliberate suspension (the STEP_02 poll
+   cap; `pending-restart.json` remains the resumption handoff). A death is the
+   only kind of end that leaves the marker behind.
 
 A resend of the same command by the user is NOT a new cycle: it is the recovery
-path of a dead turn. `commands/exec.md` step 1 (lane check) treats the resend
-as the continuation branch when a RUNNING cycle exists for the same plan.
+path of a dead active phase. `commands/exec.md` step 1 (the lane check) treats the
+resend as the continuation branch when a RUNNING cycle exists for the same plan.
 
 ## 5. Write protocol (WAL)
 

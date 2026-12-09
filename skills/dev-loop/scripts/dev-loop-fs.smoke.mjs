@@ -138,7 +138,7 @@ try {
 
   // --- default base: computed, never created ------------------------------------
 
-  const tempBase = path.join(os.tmpdir(), 'opencode', 'dev-loop');
+  const tempBase = path.join(os.tmpdir(), 'dev-loop');
   const existedBefore = fs.existsSync(tempBase);
   const base = resolveBase(null);
   check('default base is the temp base with realpath applied', base.baseReal === realpathPrefix(tempBase) && base.baseType === 'temp');

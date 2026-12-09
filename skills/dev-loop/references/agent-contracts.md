@@ -3,9 +3,9 @@
 ## Metadata
 
 - id: `dev-loop-agent-contracts`
-- version: 10
+- version: 11
 - owner: Orchestrator
-- scope: input and output data formats of Dev Loop participants
+- scope: input and output data formats of Dev Loop participants; execution-model vocabulary (section 14)
 - required: none
 - references: `state-schema.md`, `state-machine.md`, `git-lifecycle.md`, `../commands/index.md`
 - related: none
@@ -404,11 +404,14 @@ Rules:
 
 ## 12. Watchdog report (Orchestrator input)
 
-`scripts/watchdog.mjs` — a background process of the Orchestrator session, not a cycle
-participant. In a healthy state it prints nothing. The harness delivers its completion
-(exit code + stdout) to the Orchestrator session as an ordinary wake-up. It never edits
-cycle files of others; the stop file is the only file it may delete (`state-schema.md`,
-section 4a). Output: exactly one JSON line.
+`scripts/watchdog.mjs` — a tracked background process of the Orchestrator session
+(vocabulary and capability requirements: section 14), not a cycle participant. In a
+healthy state it prints nothing. The Orchestrator is woken by the process completion
+(exit code + stdout) delivered by the runtime as an ordinary wake-up. A runtime
+without this capability gives the watchdog no transport and degrades the cycle to the
+reactive liveness protocol (`state-schema.md`, section 4a) — the same degrade a failed
+start produces. It never edits cycle files of others; the stop file is the only file
+it may delete (`state-schema.md`, section 4a). Output: exactly one JSON line.
 
 | Exit | stdout | Meaning | Orchestrator handling |
 |---|---|---|---|
@@ -485,3 +488,33 @@ A failed check is recorded with the exact item; the rework fixes the plan, not t
 checklist. The checklist validates the Loop's projection `plan.md`; the provider's
 own gate (for example `openspec validate`) validates the provider's artifacts — both
 are blocking, neither replaces the other.
+
+## 14. Execution-model vocabulary (harness-neutral)
+
+Single source of the process vocabulary of the Loop. Normative documents use these
+terms and must not rely on the identifiers, event names, or control-flow specifics of
+a concrete harness. How a harness capability satisfies a requirement is the business
+of a per-harness execution adapter under `harnesses/`; adapters are implemented per
+harness and are not part of this Skill's contract.
+
+| Term | Meaning | Capability requirement |
+|---|---|---|
+| child session (subagent session) | An independent agent session the Orchestrator launches for a role task. | A launch mechanism; its mode is a harness property — asynchronous (control returns to the Orchestrator immediately) or synchronous (the call blocks until the result). |
+| child-completion notification | Any signal by which the Orchestrator learns a child session finished: an event, a message injected into the session, or the return of a synchronous launch call. | Optional, and never assumed: the Loop is designed for a runtime that delivers nothing for a child that dies silently. |
+| tracked background process | A process the Orchestrator starts so that the runtime delivers its completion (exit code + stdout) to the session as a wake-up. | Optional; absence equals a failed or missed watchdog start and degrades the cycle (`state-schema.md`, section 4a) as a recorded process defect. |
+| wait primitive | A call that idles the Orchestrator for N seconds without a model request (a script sleep, a timer). | Optional; required by the active-audit mode of the cycle workflow (STEP_02). |
+| active phase | The continuous executed span of the Orchestrator session between two suspensions — the unit that can be completed, suspended deliberately, or die silently. | The runtime provides a way to keep working between wake-ups; its user-facing name (turn, step, run) is irrelevant. |
+| suspension / wake-up | A suspension ends one active phase; a wake-up is any event that starts the next one: a user message, a child-completion notification, a background-process completion, a timer. | At minimum a user message must reach the session; other sources are optional capabilities. |
+| poll | Repeated liveness auditing (STEP_02, `liveness-check`) between pauses of the wait primitive. | Requires an asynchronous child mode and a wait primitive. |
+
+Rules:
+
+1. Harness-specific names (tool identifiers, event names, background flags, temp
+   layout) live in `harnesses/` and its install instructions only; normative
+   documents use the table above.
+2. Where a step must decide while a capability is absent, the document says so
+   explicitly ("degrade: ...") — a degraded mode is a recorded state, never a silent
+   assumption.
+3. Incident references inside the documents (for example, the 2026-12-09 cycle) name
+   failure modes this vocabulary defines; they are evidence, not harness-specific
+   behavior.

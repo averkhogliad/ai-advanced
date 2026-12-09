@@ -170,7 +170,7 @@ export function readConfiguredBase(repo) {
 /** Base directory for cycle roots: the configured path or the temp default. */
 export function resolveBase(configured) {
   if (configured !== null) assertCleanAbsolute(configured, 'git.worktrees_root');
-  const base = configured ?? path.join(os.tmpdir(), 'opencode', 'dev-loop');
+  const base = configured ?? path.join(os.tmpdir(), 'dev-loop');
   return { baseReal: realpathPrefix(base), baseType: configured === null ? 'temp' : 'configured' };
 }
 

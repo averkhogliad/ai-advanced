@@ -9,8 +9,8 @@ description: >
   noop. Professional competence is supplied per the session role-routing rule; this
   Skill owns the process only.
 license: MIT
-compatibility: opencode
-version: 12
+compatibility: harness-agnostic (execution capabilities per agent-contracts.md, section 14; per-harness adapters under harnesses/)
+version: 13
 status: approved
 metadata:
   layer: project
@@ -54,7 +54,7 @@ The Loop mutates files only inside four zones; everything else is denied by defa
 |---|---|---|
 | Repository | `<repo-root>` | per the role contract; `.git` only through git and the guard script |
 | Cycle structure | `<repo-root>/.execution/<plan-id>` | created and removed only by `scripts/dev-loop-fs.mjs` |
-| Cycle root | `<base>/<plan-id>` — `base` is `git.worktrees_root` or `<temp>/opencode/dev-loop` | only `scripts/dev-loop-fs.mjs`; task worktrees live inside |
+| Cycle root | `<base>/<plan-id>` — `base` is `git.worktrees_root` or `<temp>/dev-loop` | only `scripts/dev-loop-fs.mjs`; task worktrees live inside |
 | Skill directory | `<skill-dir>` | read only |
 
 Rules:
@@ -199,7 +199,7 @@ Confirmations follow the global protocol and the workflow's own phases.
 
 | Document | Canonical responsibility |
 |---|---|
-| `references/agent-contracts.md` | Agent inputs, outputs, report formats, handoff contracts |
+| `references/agent-contracts.md` | Agent inputs, outputs, report formats, handoff contracts; execution-model vocabulary (section 14) |
 | `references/state-schema.md` | Runtime state structure and field semantics |
 | `references/state-machine.md` | State transitions, guards, and transition conditions |
 | `references/git-lifecycle.md` | Git branches, worktrees, commits, integration, cleanup |

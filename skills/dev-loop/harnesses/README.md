@@ -18,6 +18,12 @@ as plain message text, `/` optional) is `../SKILL.md`, section 2.1.
 
 The router stub contains a `{{SKILL_DIR}}` placeholder, substituted at install time.
 
+These stubs adapt command registration only. Execution-model adaptation — child
+sessions, child-completion delivery, wait primitives, tracked background
+processes — is defined by capability requirements in
+`../references/agent-contracts.md`, section 14; per-harness execution adapters
+are planned, not implemented.
+
 ## Install
 
 The install script is removed pending rework. Drop the router stub for a target

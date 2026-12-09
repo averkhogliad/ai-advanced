@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `loop-orchestrator`
-- version: 11
+- version: 12
 - required: `../commands/index.md`, `../references/state-schema.md`
 - references: `../references/state-machine.md`, `../references/git-lifecycle.md`, `../references/agent-contracts.md`, `../workflows/dev-loop.md`
 - related: `../roles/planner.md`
@@ -42,9 +42,10 @@ mandatory extent (SKILL.md, section 3, rule 7).
     session's file mtimes, not from the `last_heartbeat` stamp
     (`agent-contracts.md`, section 11, rule 3); while children are running the
    Orchestrator polls liveness actively (`workflows/dev-loop.md`, STEP_02) via
-   `scripts/dev-loop-fs.mjs liveness-check` — it does NOT end its turn and wait,
-   because a child that dies silently never delivers a `background-result`
-   (the 2026-12-09 cycle: 78 minutes of silence). A session that returns
+   `scripts/dev-loop-fs.mjs liveness-check` — it does not suspend itself awaiting
+   a child-completion notification, because a child that dies silently never
+   delivers one (vocabulary: `agent-contracts.md`, section 14; the 2026-12-09
+   cycle: 78 minutes of silence). A session that returns
    without a Report (Aborted, cancel, harness failure) is handled by the interrupted
    session protocol (`state-machine.md`, section 5.2): record `SESSION_INTERRUPTED`
    from facts (system clock, session file mtimes, worktree state), append a
@@ -57,7 +58,8 @@ mandatory extent (SKILL.md, section 3, rule 7).
    mandatory-reading list; heavyweight specialized types stay for Coder dispatches.
 
 5a. Watchdog: entering RUNNING (start or resume) starts the watchdog process
-   `scripts/watchdog.mjs` as a background process of this session
+    `scripts/watchdog.mjs` as a tracked background process of this session
+    (capability: `agent-contracts.md`, section 14)
    (`state-schema.md`, section 4a). The start is mandatory, not best effort: a
    missed or skipped start — including a skipped process step — is a process defect of
    this role, recorded in `log.md` as soon as noticed; a genuinely failed start degrades
@@ -69,7 +71,8 @@ mandatory extent (SKILL.md, section 3, rule 7).
    stems) is already on file — a present report means the session finished, and
    a stale `state.yaml` that lags behind must not produce a false
    `heartbeat_stale` (the 2026-12-09 cycle false-fired exactly this way on
-   `reviewer-r1`). On every other wake-up (subagent completion, user message)
+   `reviewer-r1`). On every other wake-up (a child-completion notification, a
+    background-process completion, a user message)
    audit heartbeats of all dispatched-but-still-running sessions — the cheap
    check piggybacks on the natural wake-up. Step 0 of every wake-up also
    applies `pending-restart.json` (`state-schema.md`, section 4b) before any

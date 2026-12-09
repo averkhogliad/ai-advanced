@@ -16,7 +16,7 @@ integration:
 #   on_item_failure: continue   # continue | stop; default continue (batch-schema.md, section 5)
 
 git:
-  # worktrees_root: null                # default: base <temp>/opencode/dev-loop; the cycle root is <base>/<plan-id> (state-schema.md, section 3a)
+  # worktrees_root: null                # default: base <temp>/dev-loop; the cycle root is <base>/<plan-id> (state-schema.md, section 3a)
   # worktrees_root: D:/dev-loop-tools   # override: absolute path used as the base; the base is never deleted by the Loop
   branches:
     working: "exec/{{plan-id}}"

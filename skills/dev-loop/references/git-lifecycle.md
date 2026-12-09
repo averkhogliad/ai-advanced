@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `dev-loop-git-lifecycle`
-- version: 7
+- version: 8
 - owner: Orchestrator
 - scope: branching, worktree, WIP commits, integration, pause/cancel, Git-operation safety
 - required: none
@@ -48,7 +48,8 @@ creates or removes a worktree with a direct filesystem or git command.
 1. One worktree per active task; created at `READY → RUNNING` by `worktree-add`
    (`--plan`, `--task`, `--iteration`), path `<cycle root>/<task-id>-r<N>`.
 2. Cycle root — `<base>/<plan-id>`, where `base` is `git.worktrees_root` or, when
-   the key is `null`, `<temp>/opencode/dev-loop` (`state-schema.md`, section 3a).
+   the key is `null`, the platform temp location `<temp>/dev-loop`
+   (`state-schema.md`, section 3a).
    `root-resolve` computes, validates and creates it at the readiness check and
    writes the marker `.dev-loop-root.json`; the resolved path is fixed in
    `state.yaml` as `worktrees_root`. The root lies outside the user's repository;
