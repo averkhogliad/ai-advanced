@@ -10,7 +10,7 @@ description: >
   Skill owns the process only.
 license: MIT
 compatibility: opencode
-version: 11
+version: 12
 status: approved
 metadata:
   layer: project

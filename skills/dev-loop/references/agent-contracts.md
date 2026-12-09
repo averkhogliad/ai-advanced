@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `dev-loop-agent-contracts`
-- version: 9
+- version: 10
 - owner: Orchestrator
 - scope: input and output data formats of Dev Loop participants
 - required: none
@@ -429,6 +429,28 @@ Rules:
    continues the reactive between-calls checks. A missing, failed, or never-started
    watchdog is an Orchestrator process defect, recorded in `log.md` immediately
    (`state-schema.md`, section 4a); a silent omission of the start step is prohibited.
+4. `liveness-check` — the deterministic, script-backed audit the Orchestrator runs
+   in its poll loop (`../workflows/dev-loop.md`, STEP_02) and on every wake-up:
+   `node scripts/dev-loop-fs.mjs liveness-check --repo <repo> --plan <id>`. Output:
+   one JSON line, `{ command, plan, cycle_status, now_iso, heartbeat_timeout_min,
+   first_heartbeat_sec, tasks:[...], gate:[...] }`. Per audited session:
+   `{ id, status, session, stem, last_activity_ms, last_activity_iso,
+   report_present, verdict, silence_s, timeout_s }`. `verdict` is one of
+   `alive` (fresh mtime, state `running`), `stale` (silence > heartbeat
+   timeout), `missing_first_beat` (dispatch older than `first_heartbeat_sec`,
+   no session files), `done` (the authoritative report `<stem>.md` is on
+   file, or the state file is no longer `running`), `not_running` (task status
+   not RUNNING), `no_dispatch`, `pending`. `stale` and `missing_first_beat`
+   are the routed verdicts — confirm by reading the session's `*-s<seq>.state.yaml`
+   facts, then `SESSION_INTERRUPTED` + a `pending-restart.json` entry
+   (`state-schema.md`, section 4b) + INFRA_RETRY. The script is the single
+   source of the verdict; the watchdog's exit-2 report only triggers a call to
+   it.
+5. `pending-restart.json` — the Orchestrator-owned marker for a silently dead
+   child, applied at step 0 of every wake-up and at the workflow entry
+   (`state-schema.md`, section 4b). Managed only through
+   `scripts/dev-loop-fs.mjs restart-requests`. The watchdog never writes it
+   directly; its exit-2 report causes the Orchestrator to add an entry.
 
 ## 13. Execution Plan (`plan.md`) — quality checklist
 

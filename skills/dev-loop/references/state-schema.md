@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `dev-loop-state-schema`
-- version: 16
+- version: 17
 - owner: Orchestrator
 - scope: storage layout, state.yaml schema, log.md format, write and recovery protocol
 - required: none
@@ -30,6 +30,8 @@ mandatory loading follows `../SKILL.md`, section 4.
     state.yaml                 # current state, not history
     log.md                     # append-only event journal (WAL) of this cycle
     dispatch.json              # Orchestrator: Planner session dispatch record (stem "planner")
+    pending-restart.json       # Orchestrator: tasks whose session died silently and need an INFRA_RETRY on the next wake-up (section 4b)
+    command-launch.marker      # Orchestrator: the command currently in flight, so a turn that dies silently is re-run on the next message (section 4c)
     watchdog.stop              # Orchestrator: stop marker; consumed (deleted) by the watchdog on read
     tasks/
       <task-id>/
@@ -420,6 +422,81 @@ Design notes:
   dispatch seq with only older files, stop file, paused and completed cycles, and an
   unreadable directory. It asserts the exit code and the JSON line.
 
+## 4b. Restart requests (`pending-restart.json`)
+
+A task whose dispatched session died silently (no Report, no completion
+notification) is recorded here so the Orchestrator applies an INFRA_RETRY on the
+next wake-up — even if that wake-up is a user message hours later, and even if
+the Orchestrator session itself died and resumed in between. The marker is a
+file, so it survives parent-session death.
+
+Location: `.execution/<plan-id>/pending-restart.json`. Owner: Orchestrator
+(written by the Orchestrator; the watchdog may request an add by writing a line
+to its own report — the Orchestrator performs the add through
+`scripts/dev-loop-fs.mjs restart-requests --op add`). Format:
+
+```json
+{
+  "schema": 1,
+  "plan_id": "<plan-id>",
+  "requests": [
+    { "task": "t1", "reason": "heartbeat stale 9m (>7m)", "since": "2026-12-09T08:16:00Z", "attempt": 1, "session": 1 }
+  ]
+}
+```
+
+Mechanics — `node scripts/dev-loop-fs.mjs restart-requests --repo <repo> --plan <id> --op list|add|clear [--task <id>] [--reason <text>] [--attempt <n>] [--session <n>]`:
+
+- `list` — returns the current requests; `[]` when the file is absent.
+- `add` — one entry per task: a re-add replaces the previous request for that
+  task. `--task` and `--reason` are mandatory; `--attempt`/`--session` are
+  informational.
+- `clear` — removes the entry for `--task` (no-op if absent).
+
+Protocol:
+
+1. On a confirmed `SESSION_INTERRUPTED` (liveness audit, watchdog exit-2, or
+   `liveness-check` verdict `stale`/`missing_first_beat`), the Orchestrator
+   records a request: `restart-requests --op add --task <id> --reason <facts>`.
+2. Step 0 of every wake-up (any user message, any `background-result`, any
+   watchdog report, and the RUNNING entry of the workflow): `restart-requests
+   --op list`; for every entry, apply the INFRA_RETRY routing
+   (`state-machine.md`, section 5.2) — dispatch a fresh session for that
+   attempt — then `--op clear --task <id>`. The retry runs BEFORE any other
+   answer to the user.
+3. The cap (`infra_retries < 2`) is checked in `state.yaml`; a cap-exhausted
+   task is routed to BLOCKED, category EXTERNAL, and the request is cleared.
+
+## 4c. Command launch marker (`command-launch.marker`)
+
+A turn that dies silently mid-command (provider stream abort, process death)
+leaves no idle outcome and no error — the user re-sends the command and the
+Orchestrator treats it as a new invocation. The marker makes the death
+observable and the recovery automatic.
+
+Location: `.execution/<plan-id>/command-launch.marker`. Owner: Orchestrator.
+Format — one JSON object written at the start of a mutation command, deleted at
+the command's natural end (idle with a final answer):
+
+```json
+{ "command": "exec", "plan_id": "<plan-id>", "started_at": "2026-12-09T07:59:22Z", "args_digest": "sha256:..." }
+```
+
+Protocol:
+
+1. Step 1 of every mutation command (`commands/index.md`, step 0): if a marker
+   exists and its `started_at` is older than the last `idle`/`updated` of this
+   cycle, the previous turn died — re-run the marked command from the marker
+   (continuation semantics for `exec`, restart for `plan`), then overwrite
+   the marker. If the marker exists and the turn is still in flight (you were
+   woken by a child result), leave it.
+2. Write the marker for the command you are about to run.
+3. Delete the marker on a clean command end (final notification sent, idle).
+
+A resend of the same command by the user is NOT a new cycle: it is the recovery
+path of a dead turn. `commands/exec.md` step 1 (lane check) treats the resend
+as the continuation branch when a RUNNING cycle exists for the same plan.
+
 ## 5. Write protocol (WAL)
 
 Every state mutation — strictly by steps, without exceptions:
@@ -462,7 +539,7 @@ integrity check reduces to comparing `state.yaml` with `log.md` and verifying
 
 | File | Owner |
 |---|---|
-| `state.yaml`, `log.md`, `index.md`, `loop-log.md`, `batch.yaml`, `batch-history/`, `plan-history/`, `task.md`, `dispatch.json`, `dispatch-*.json`, `watchdog.stop` | Orchestrator |
+| `state.yaml`, `log.md`, `index.md`, `loop-log.md`, `batch.yaml`, `batch-history/`, `plan-history/`, `task.md`, `dispatch.json`, `dispatch-*.json`, `pending-restart.json`, `command-launch.marker`, `watchdog.stop` | Orchestrator |
 | `plan.md` — content | Planner |
 | `plan.md` — lifecycle (creation, archiving, `plan_version`) | Orchestrator |
 | `coder-rN.md`, `coder-rN-s*.progress.md`, `coder-rN-s*.state.yaml` | Coder of the current attempt |

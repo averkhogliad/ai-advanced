@@ -35,8 +35,9 @@ const ID_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const WIN = process.platform === 'win32';
 const SKILL_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const USAGE = 'usage: node dev-loop-fs.mjs <root-resolve|cycle-create|cycle-remove|worktree-add|'
-  + 'worktree-remove|worktree-recreate|branch-delete|reset-staged|fs-check> '
-  + '[--repo <path>] [--plan <id>] [--task <id>] [--iteration <n>] [--dry-run]';
+  + 'worktree-remove|worktree-recreate|branch-delete|reset-staged|fs-check|liveness-check|restart-requests> '
+  + '[--repo <path>] [--plan <id>] [--task <id>] [--iteration <n>] [--op list|add|clear] [--reason <text>] '
+  + '[--attempt <n>] [--session <n>] [--dry-run]';
 
 export class Refused extends Error {
   constructor(reason, detail) {
@@ -262,7 +263,11 @@ function taskRecord(reg, task, { active = true } = {}) {
 // --- state.yaml ----------------------------------------------------------------
 
 export function parseStatePaths(text) {
-  const out = { status: null, worktrees_root: null, execution_dir: null, working_branch: null, base_branch: null, tasks: {} };
+  const out = {
+    status: null, worktrees_root: null, execution_dir: null, working_branch: null, base_branch: null,
+    heartbeat_timeout_min: null,
+    tasks: {}, taskStatus: {}, taskSession: {},
+  };
   let task = null;
   for (const raw of text.split(/\r?\n/)) {
     let m;
@@ -271,11 +276,24 @@ export function parseStatePaths(text) {
     else if ((m = raw.match(/^execution_dir:\s*(.+?)\s*(?:#.*)?$/))) out.execution_dir = m[1];
     else if ((m = raw.match(/^working_branch:\s*(\S+)/))) out.working_branch = m[1];
     else if ((m = raw.match(/^base_branch:\s*(\S+)/))) out.base_branch = m[1];
+    else if ((m = raw.match(/^\s*heartbeat_timeout_min:\s*(\d+)\s*$/m)) && !task) out.heartbeat_timeout_min = Number(m[1]);
     else if ((m = raw.match(/^\s+- id:\s*(\S+)/))) task = m[1];
-    else if ((m = raw.match(/^\s+worktree:\s*(.+?)\s*(?:#.*)?$/)) && task) out.tasks[task] = m[1];
+    else if ((m = raw.match(/^\s+worktree:\s*(.+?)\s*(?:#.*)?$/)) && task) {
+      const value = m[1].trim();
+      // `worktree: null` / `~` means "no worktree yet" (PENDING/READY). Record
+      // null so fs-check can flag an active task missing its worktree; callers
+      // that need a real path treat null as "not declared".
+      out.tasks[task] = /^(null|~)$/.test(value) ? null : value;
+    }
+    else if ((m = raw.match(/^\s+status:\s*(\S+)/)) && task) out.taskStatus[task] = m[1];
+    else if ((m = raw.match(/^\s+session:\s*(\d+)/)) && task) out.taskSession[task] = Number(m[1]);
   }
   return out;
 }
+
+// Task statuses that own an active worktree and must pass the boundary check.
+// PENDING/READY carry `worktree: null` and are out of scope until dispatch.
+const ACTIVE_TASK_STATUSES = new Set(['RUNNING', 'REVIEW', 'REWORK', 'INTEGRATION', 'INTEGRATED']);
 
 function readState(repo, plan) {
   const file = path.join(executionDir(repo, plan), 'state.yaml');
@@ -560,10 +578,21 @@ function cmdFsCheck(a, ctx) {
   const dir = executionDir(ctx.repo, a.plan);
   assertNoLinksBelow(ctx.repo, dir);
   const state = readState(ctx.repo, a.plan);
-  if (root && !isSamePath(state.worktrees_root ?? '', root)) violations.push(`worktrees_root in state.yaml is not the cycle root: ${state.worktrees_root}`);
+  // Before dispatch the cycle root may not exist yet and worktrees_root may be null;
+  // that is legal for a PLANNED/READY cycle and is not a boundary violation.
+  if (root && state.worktrees_root && !isSamePath(state.worktrees_root, root)) {
+    violations.push(`worktrees_root in state.yaml is not the cycle root: ${state.worktrees_root}`);
+  }
   if (!state.execution_dir || !isSamePath(state.execution_dir, dir)) violations.push(`execution_dir in state.yaml is not <repo>/.execution/${a.plan}: ${state.execution_dir}`);
   for (const [task, declared] of Object.entries(state.tasks)) {
-    if (!declared) continue;
+    // Only active tasks own a worktree that must be registered and boundary-checked.
+    // PENDING/READY have `worktree: null` (parsed away) and are skipped — see ACTIVE_TASK_STATUSES.
+    const taskStatus = state.taskStatus[task] ?? null;
+    if (!ACTIVE_TASK_STATUSES.has(taskStatus)) continue;
+    if (!declared) {
+      violations.push(`task ${task}: status ${taskStatus} is active but worktree is null`);
+      continue;
+    }
     let record = null;
     if (reg) {
       try {
@@ -587,6 +616,239 @@ function cmdFsCheck(a, ctx) {
   return { command: 'fs-check', root, tasks: Object.keys(state.tasks), violations: [] };
 }
 
+// --- liveness check ------------------------------------------------------------
+//
+// A script-backed, deterministic liveness audit the Orchestrator calls in its
+// poll loop (workflows/dev-loop.md, STEP_02) and on every wake-up. For every
+// RUNNING task and every active gate session it returns a verdict computed from
+// file mtimes — the same primary signal the watchdog uses — plus the presence
+// of the authoritative report file. The Orchestrator routes on `verdict`;
+// `stale` and `missing_first_beat` map to SESSION_INTERRUPTED + INFRA_RETRY
+// (state-machine.md, section 5.2).
+
+const REPORT_STEM_RE = /^(coder|reviewer|qa)-r\d+$/;
+const FIRST_HEARTBEAT_SEC = 300;
+const HEARTBEAT_FALLBACK_MIN = 7;
+const SESSION_FILE_LIVENESS = /^(.+)-s(\d+)\.(state\.yaml|progress\.md)$/;
+
+function reportForStem(stem) {
+  return REPORT_STEM_RE.test(stem) ? `${stem}.md` : null;
+}
+
+function readJsonSafe(file) {
+  try {
+    return JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch (err) {
+    if (err.code === 'ENOENT') return null;
+    throw err;
+  }
+}
+
+function maxMtimeMs(files) {
+  let m = 0;
+  for (const f of files) if (f.mtimeMs > m) m = f.mtimeMs;
+  return m;
+}
+
+function listFiles(root) {
+  const out = [];
+  let entries;
+  try { entries = fs.readdirSync(root, { withFileTypes: true }); }
+  catch (err) { if (err.code === 'ENOENT') return out; throw err; }
+  for (const e of entries) {
+    const abs = path.join(root, e.name);
+    if (e.isDirectory()) {
+      if (['plan-history', 'node_modules', '.git'].includes(e.name)) continue;
+      out.push(...listFiles(abs));
+    } else if (e.isFile()) {
+      let st;
+      try { st = fs.statSync(abs); } catch (err) { if (err.code === 'ENOENT') continue; throw err; }
+      out.push({ abs, rel: path.relative(root, abs), mtimeMs: st.mtimeMs });
+    }
+  }
+  return out;
+}
+
+function auditGroup(dirAbs, stem, session, dispatchAtMs, nowMs, timeoutMs, firstMs) {
+  const reportName = reportForStem(stem);
+  const reportPresent = reportName ? fs.existsSync(path.join(dirAbs, reportName)) : false;
+  if (reportPresent) {
+    return { verdict: 'done', report_present: true, session, stem, last_activity_ms: 0, silence_s: 0 };
+  }
+  // Session files of this stem, this seq only.
+  const sessionFiles = [];
+  for (const f of listFiles(dirAbs)) {
+    const m = path.basename(f.rel).match(SESSION_FILE_LIVENESS);
+    if (!m || m[1] !== stem) continue;
+    if (session !== undefined && Number(m[2]) !== session) continue;
+    sessionFiles.push(f);
+  }
+  if (sessionFiles.length === 0) {
+    const ageMs = nowMs - dispatchAtMs;
+    if (Number.isFinite(dispatchAtMs) && ageMs > firstMs) {
+      return {
+        verdict: 'missing_first_beat', report_present: false, session, stem,
+        last_activity_ms: 0, silence_s: Math.round(ageMs / 1000), dispatch_age_s: Math.round(ageMs / 1000),
+      };
+    }
+    return { verdict: 'pending', report_present: false, session, stem, last_activity_ms: 0, silence_s: 0 };
+  }
+  let live = false;
+  let lastActivity = 0;
+  for (const f of sessionFiles) {
+    if (f.mtimeMs > lastActivity) lastActivity = f.mtimeMs;
+    if (path.basename(f.rel).endsWith('.state.yaml')) {
+      try {
+        if (/\bstatus:\s*running\b/.test(fs.readFileSync(f.abs, 'utf8'))) live = true;
+      } catch (err) { if (err.code !== 'ENOENT') throw err; }
+    }
+  }
+  if (!live) return { verdict: 'done', report_present: false, session, stem, last_activity_ms: lastActivity, silence_s: 0 };
+  const silenceMs = nowMs - lastActivity;
+  if (silenceMs > timeoutMs) {
+    return {
+      verdict: 'stale', report_present: false, session, stem,
+      last_activity_ms: lastActivity, silence_s: Math.round(silenceMs / 1000), timeout_s: Math.round(timeoutMs / 1000),
+    };
+  }
+  return {
+    verdict: 'alive', report_present: false, session, stem,
+    last_activity_ms: lastActivity, silence_s: Math.round(silenceMs / 1000), timeout_s: Math.round(timeoutMs / 1000),
+  };
+}
+
+function cmdLivenessCheck(a, ctx) {
+  const dir = executionDir(ctx.repo, a.plan);
+  assertNoLinksBelow(ctx.repo, dir);
+  const state = readState(ctx.repo, a.plan);
+  const timeoutMin = state.heartbeat_timeout_min ?? HEARTBEAT_FALLBACK_MIN;
+  const timeoutMs = timeoutMin * 60000;
+  const firstMs = FIRST_HEARTBEAT_SEC * 1000;
+  const nowMs = Date.now();
+  const nowIso = new Date(nowMs).toISOString();
+  const tasks = [];
+
+  for (const [id, worktree] of Object.entries(state.tasks)) {
+    const status = state.taskStatus[id] ?? null;
+    const session = state.taskSession[id] ?? undefined;
+    if (status !== 'RUNNING') {
+      tasks.push({ id, status, session, verdict: status ? 'not_running' : 'unknown' });
+      continue;
+    }
+    const taskDir = path.join(dir, 'tasks', id);
+    const dispatch = readJsonSafe(path.join(taskDir, 'dispatch.json'));
+    if (!dispatch || !dispatch.stem) {
+      tasks.push({ id, status, session, verdict: 'no_dispatch', detail: 'dispatch.json missing or has no stem' });
+      continue;
+    }
+    const atMs = Number.isFinite(Date.parse(dispatch.at)) ? Date.parse(dispatch.at) : nowMs;
+    const result = auditGroup(taskDir, dispatch.stem, dispatch.session ?? session, atMs, nowMs, timeoutMs, firstMs);
+    tasks.push({
+      id, status, session, stem: dispatch.stem,
+      last_activity_ms: result.last_activity_ms,
+      last_activity_iso: result.last_activity_ms ? new Date(result.last_activity_ms).toISOString() : null,
+      report_present: result.report_present,
+      verdict: result.verdict,
+      silence_s: result.silence_s ?? 0,
+      timeout_s: result.timeout_s ?? Math.round(timeoutMs / 1000),
+    });
+  }
+
+  // Gate sessions (cycle status GATE): audited from gate/dispatch-*.json.
+  const gate = [];
+  if (state.status === 'GATE') {
+    const gateDir = path.join(dir, 'gate');
+    for (const role of ['qa', 'reviewer']) {
+      const dispatch = readJsonSafe(path.join(gateDir, `dispatch-${role}.json`));
+      if (!dispatch || !dispatch.stem) continue;
+      const atMs = Number.isFinite(Date.parse(dispatch.at)) ? Date.parse(dispatch.at) : nowMs;
+      const result = auditGroup(gateDir, dispatch.stem, dispatch.session, atMs, nowMs, timeoutMs, firstMs);
+      gate.push({
+        role, stem: dispatch.stem, session: dispatch.session,
+        last_activity_ms: result.last_activity_ms,
+        last_activity_iso: result.last_activity_ms ? new Date(result.last_activity_ms).toISOString() : null,
+        report_present: result.report_present,
+        verdict: result.verdict,
+        silence_s: result.silence_s ?? 0,
+        timeout_s: result.timeout_s ?? Math.round(timeoutMs / 1000),
+      });
+    }
+  }
+
+  return {
+    command: 'liveness-check',
+    plan: a.plan,
+    cycle_status: state.status,
+    now_iso: nowIso,
+    heartbeat_timeout_min: timeoutMin,
+    first_heartbeat_sec: FIRST_HEARTBEAT_SEC,
+    tasks,
+    gate,
+  };
+}
+
+// --- restart requests ----------------------------------------------------------
+//
+// `pending-restart.json` is an Orchestrator-owned marker file recording tasks
+// whose session died silently and need an INFRA_RETRY on the next wake-up. The
+// watchdog writes here on a confirmed anomaly; the Orchestrator applies and
+// clears entries at step 0 of any wake-up. Survives the death of the parent
+// session (file on disk).
+
+function pendingRestartFile(repo, plan) {
+  return path.join(executionDir(repo, plan), 'pending-restart.json');
+}
+
+function readPendingRestart(repo, plan) {
+  const file = pendingRestartFile(repo, plan);
+  const data = readJsonSafe(file);
+  if (!data) return { schema: 1, plan_id: plan, requests: [] };
+  if (data.plan_id !== plan) refuse('foreign_marker', `pending-restart.json belongs to plan ${data.plan_id}`);
+  if (!Array.isArray(data.requests)) return { schema: 1, plan_id: plan, requests: [] };
+  return data;
+}
+
+function writePendingRestart(repo, plan, data) {
+  const file = pendingRestartFile(repo, plan);
+  assertNoLinksBelow(repo, file);
+  fs.writeFileSync(file, JSON.stringify(data, null, 2) + '\n');
+}
+
+function cmdRestartRequests(a, ctx) {
+  const dir = executionDir(ctx.repo, a.plan);
+  assertNoLinksBelow(ctx.repo, dir);
+  if (a.op === 'list') {
+    const data = readPendingRestart(ctx.repo, a.plan);
+    return { command: 'restart-requests', op: 'list', plan: a.plan, requests: data.requests };
+  }
+  if (a.op === 'add') {
+    if (!a.task) refuse('missing_argument', 'restart-requests add requires --task');
+    if (!a.reason) refuse('missing_argument', 'restart-requests add requires --reason');
+    const data = readPendingRestart(ctx.repo, a.plan);
+    const entry = {
+      task: a.task,
+      reason: a.reason,
+      since: new Date().toISOString(),
+      attempt: a.attempt ? Number(a.attempt) : null,
+      session: a.session ? Number(a.session) : null,
+    };
+    // One entry per task: a re-add replaces the previous request.
+    data.requests = data.requests.filter((r) => r.task !== a.task);
+    data.requests.push(entry);
+    writePendingRestart(ctx.repo, a.plan, data);
+    return { command: 'restart-requests', op: 'add', plan: a.plan, requests: data.requests };
+  }
+  if (a.op === 'clear') {
+    if (!a.task) refuse('missing_argument', 'restart-requests clear requires --task');
+    const data = readPendingRestart(ctx.repo, a.plan);
+    const before = data.requests.length;
+    data.requests = data.requests.filter((r) => r.task !== a.task);
+    writePendingRestart(ctx.repo, a.plan, data);
+    return { command: 'restart-requests', op: 'clear', plan: a.plan, cleared: before - data.requests.length, requests: data.requests };
+  }
+  refuse('bad_op', `--op must be list|add|clear; got ${a.op}`);
+}
+
 const COMMANDS = {
   'root-resolve': { needs: ['plan'], run: cmdRootResolve },
   'cycle-create': { needs: ['plan'], run: cmdCycleCreate },
@@ -597,9 +859,14 @@ const COMMANDS = {
   'branch-delete': { needs: ['plan', 'task'], run: cmdBranchDelete },
   'reset-staged': { needs: [], run: cmdResetStaged },
   'fs-check': { needs: ['plan'], run: cmdFsCheck },
+  'liveness-check': { needs: ['plan'], run: cmdLivenessCheck },
+  'restart-requests': { needs: ['plan', 'op'], run: cmdRestartRequests },
 };
 
-const FLAGS = { '--repo': 'repo', '--plan': 'plan', '--task': 'task', '--iteration': 'iteration', '--branch': 'branch' };
+const FLAGS = {
+  '--repo': 'repo', '--plan': 'plan', '--task': 'task', '--iteration': 'iteration',
+  '--branch': 'branch', '--op': 'op', '--reason': 'reason', '--attempt': 'attempt', '--session': 'session',
+};
 
 export function parseArgs(argv) {
   const a = { command: argv[0], repo: process.cwd(), dryRun: false };

@@ -124,6 +124,15 @@ const DISPATCH_FILE = /^dispatch(?:-[a-z-]+)?\.json$/;
 // Files whose mtime never signals child activity.
 const PROTECTED = new Set(['state.yaml', 'log.md', 'plan.md', 'task.md', 'index.md']);
 
+// Stems whose authoritative report is `<stem>.md` in the same directory.
+// A present report means the session finished; the watchdog must not declare
+// it stale even when the session's state.yaml lags behind (the 2026-12-09
+// cycle produced exactly this false positive on reviewer-r1).
+const REPORT_STEM_RE = /^(coder|reviewer|qa)-r\d+$/;
+function reportForStem(stem) {
+  return REPORT_STEM_RE.test(stem) ? `${stem}.md` : null;
+}
+
 function anomaly(obj) {
   console.log(JSON.stringify(obj));
   process.exit(EXIT_ANOMALY);
@@ -175,6 +184,12 @@ function audit(files, nowMs, timeoutMs, firstMs) {
       catch (err) { if (err.code !== 'ENOENT') throw err; continue; }
       const atMs = Date.parse(spec.at);
       if (!Number.isFinite(atMs) || !spec.stem) continue; // malformed dispatch is an Orchestrator defect, not a child hang
+
+      // A present authoritative report (`<stem>.md` for coder/reviewer/qa stems)
+      // means the session finished. The Orchestrator will pick up the report on
+      // its next step; the watchdog must not raise a stale heartbeat on it.
+      const reportName = reportForStem(spec.stem);
+      if (reportName && dirFiles.some(f => path.posix.basename(f.rel) === reportName)) continue;
 
       const g = groups.get(`${dirName}/${spec.stem}`);
       const seqs = g ? g.files.map(f => f.seq) : [];

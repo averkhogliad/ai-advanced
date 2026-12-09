@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `dev-loop-command-exec`
-- version: 6
+- version: 7
 - owner: Orchestrator
 - scope: behavior of the cycle-start command `/dev-loop exec` and of the continuation branch from `PLANNED`
 - required: `../references/state-schema.md`, `../references/state-machine.md`, `../references/git-lifecycle.md`
@@ -24,7 +24,9 @@ step 2 is not performed.
 
 | # | Step | Actor | Outcome |
 |---|---|---|---|
-| 1 | Registry, per the lanes (`../references/state-machine.md`, section 1a). A cycle in RUNNING/GATE/PAUSED, or dev-origin BLOCKED, holds the dev lane → reject: plan_id + link to `/dev-loop status`. A cycle in PLANNING holds the planning lane → reject: the interactive planning session is single. No PLANNED cycles → step 2 (new cycle). PLANNED cycles exist: argument names an existing PLANNED plan-id → its continuation branch (below); no argument and exactly one PLANNED cycle → its continuation branch; no argument and several PLANNED cycles → reject with the list of plan-ids (`/dev-loop exec <plan-id>` to choose). Executing a new statement while PLANNED cycles are parked is allowed | Orchestrator | — |
+| 0 | Step 0 of `../commands/index.md`: recovery check, then apply `pending-restart.json` (`../references/state-schema.md`, section 4b) before the command body | Orchestrator | — |
+| 0a | Command-launch marker: if `.execution/<plan-id>/command-launch.marker` exists and its `started_at` predates the last idle of this cycle, the previous `exec` turn died silently — re-run it as the continuation branch below and overwrite the marker. Otherwise write the marker for this `exec` (`../references/state-schema.md`, section 4c) | Orchestrator | — |
+| 1 | Registry, per the lanes (`../references/state-machine.md`, section 1a). A cycle in RUNNING/GATE/PAUSED, or dev-origin BLOCKED, holds the dev lane → reject with the **EXEC_REJECTED** notification (see note below; not a silent no-op). A cycle in PLANNING holds the planning lane → reject: the interactive planning session is single. No PLANNED cycles → step 2 (new cycle). PLANNED cycles exist: argument names an existing PLANNED plan-id → its continuation branch (below); no argument and exactly one PLANNED cycle → its continuation branch; no argument and several PLANNED cycles → reject with the list of plan-ids (`/dev-loop exec <plan-id>` to choose). Executing a new statement while PLANNED cycles are parked is allowed | Orchestrator | — |
 | 2 | Organizational Readiness Check: repository accessible; git correct; working dir and branch determined; no uncommitted changes; `plan-id` assigned (format `^[a-z0-9][a-z0-9-]{0,63}$`) and the cycle root resolved by `root-resolve` (`git-lifecycle.md`, section 2a); `.execution/` writable | Orchestrator | Failure or guard refusal → report with the list of unresolved items; cycle is not created |
 | 3 | Substantive Readiness Check with clarification rounds: goal, requirements, result, acceptance criteria, constraints, risks, non-goals — complete and consistent. Cycle dependencies of the statement (`precondition_cycles`) are cross-checked against `.execution/index.md`: a dependency whose cycle is CANCELLED or unresolvable is a material gap to clarify, never a recorded assumption (`../roles/planner.md`, Readiness stage). Material gaps → clarifying questions to the user in rounds (at most 3), answers recorded into the statement draft; gaps remaining after the cap → explicit "as is" decision: the user accepts the statement with the open questions recorded in it, or the cycle is not created (`../roles/planner.md`, Readiness stage) | Planner | Gap closed → step 4; refused or "as is" declined → cycle is not created |
 | 4 | Create `.execution/<plan-id>/` by `cycle-create` (state.yaml status READY with `worktrees_root` taken from the `root-resolve` output, log.md, index.md entry), event READINESS_PASSED | Orchestrator | — |
@@ -62,3 +64,27 @@ step 2 is not performed.
 3. Create the working branch `exec/<plan-id>`; status PLANNED → RUNNING; PLAN_READY
    is not repeated (informational event only).
 4. Then — Workflow `../workflows/dev-loop.md`.
+5. On a clean command end (final notification sent, Orchestrator idle): delete
+   `command-launch.marker` for this `exec` (`../references/state-schema.md`,
+   section 4c). A marker left behind is the signal that the turn died silently
+   and is re-run on the next message (step 0a).
+
+## EXEC_REJECTED notification (step 1, dev-lane busy)
+
+A repeat `/dev-loop exec` while a cycle is RUNNING is correct behavior (the
+lane is single) — but it must NOT read as "again no answer". The notification
+is mandatory and explicit:
+
+```text
+LOOP <plan-id> | RUNNING | EXEC_REJECTED
+/dev-loop exec отклонён: dev-lane занят циклом <plan-id> (RUNNING). Повторный exec
+не создаёт второй цикл и ничего не запускает; текущий цикл уже выполняется.
+Для отчёта: /dev-loop status. Результаты текущих задач придут автоматически
+(следующий автоаудит — см. ETA ниже).
+Action required: no
+```
+
+Include the current progress table and, when children are running, an honest ETA
+of the next auto-audit (the poll interval, `workflows/dev-loop.md`, STEP_02).
+This is the user-visible difference between "silence" and "the cycle is
+already working".

@@ -175,5 +175,23 @@ run('bad dir -> exit 3', 'RUNNING',
   [...T],
   3, 'watchdog_error');
 
+// 10. report file present + stale state file -> silent (the 2026-12-09
+//     cycle false-fired heartbeat_stale on reviewer-r1 with verdict: pass)
+run('report present overrides stale state -> silent', 'RUNNING',
+  (root) => {
+    const t = path.join(root, 'tasks', 'T1');
+    fs.mkdirSync(t, { recursive: true });
+    writeDispatch(t, dispatch(30000, 'reviewer-r1', 1));
+    const f = path.join(t, 'reviewer-r1-s1.state.yaml');
+    fs.writeFileSync(f, runningState());
+    const o = Date.now() - 30000;
+    fs.utimesSync(f, new Date(o), new Date(o));
+    // the authoritative report is on file — the session is done regardless of
+    // the stale session state.yaml the Orchestrator has not updated yet
+    fs.writeFileSync(path.join(t, 'reviewer-r1.md'), '## Report\nverdict: pass\n');
+  },
+  [...T, '--timeout-sec', '5', '--max-lifetime-sec', '1.2'],
+  0, 'max_lifetime');
+
 console.log(`\n${total.passed} passed, ${total.failed} failed`);
 process.exit(failures ? 1 : 0);

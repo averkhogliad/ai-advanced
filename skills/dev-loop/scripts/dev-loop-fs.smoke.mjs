@@ -302,6 +302,113 @@ try {
   check('fs-check: a worktrees_root outside the cycle root is reported', violated.code === 2 && violated.json?.reason === 'boundary_violations');
   writeState(repo, 'p1', rootA, { tasks: { t6: wt6 } });
 
+  // --- liveness-check ----------------------------------------------------------
+
+  cli(['cycle-create', '--repo', repo, '--plan', 'live']);
+  const liveDir = path.join(repo, '.execution', 'live');
+  const liveRoot = path.join(realpathPrefix(baseA), 'live');
+  cli(['root-resolve', '--repo', repo, '--plan', 'live']);
+  function writeLiveState(tasksBlock) {
+    fs.writeFileSync(path.join(liveDir, 'state.yaml'), [
+      `plan_id: live`,
+      `status: RUNNING`,
+      `working_branch: exec/live`,
+      `base_branch: ${gitx(repo, ['rev-parse', '--abbrev-ref', 'HEAD'])}`,
+      `worktrees_root: ${liveRoot}`,
+      `execution_dir: ${liveDir}`,
+      `heartbeat_timeout_min: 7`,
+      'tasks:',
+      tasksBlock,
+    ].join('\n'));
+  }
+  function writeDispatchFile(file, spec) { fs.writeFileSync(file, JSON.stringify(spec)); }
+  function setMtime(file, msAgo) { const o = Date.now() - msAgo; fs.utimesSync(file, new Date(o), new Date(o)); }
+  const runningStateBody = () => 'role: coder\nattempt: r1\nsession: 1\nstatus: running\ncurrent_step: working\nlast_heartbeat: ' + new Date().toISOString() + '\n';
+
+  // alive: fresh session files
+  writeLiveState('  - id: t1\n    status: RUNNING\n    session: 1\n    worktree: ' + path.join(liveRoot, 't1-r1') + '\n');
+  fs.mkdirSync(path.join(liveDir, 'tasks', 't1'), { recursive: true });
+  writeDispatchFile(path.join(liveDir, 'tasks', 't1', 'dispatch.json'), { at: new Date(Date.now() - 60000).toISOString(), stem: 'coder-r1', session: 1 });
+  fs.writeFileSync(path.join(liveDir, 'tasks', 't1', 'coder-r1-s1.state.yaml'), runningStateBody());
+  const alive = cli(['liveness-check', '--repo', repo, '--plan', 'live'], fixture);
+  check('liveness-check: alive verdict for a fresh session', alive.code === 0 && alive.json?.tasks?.[0]?.verdict === 'alive', JSON.stringify(alive.json));
+
+  // stale: old mtime, status running, no report
+  setMtime(path.join(liveDir, 'tasks', 't1', 'coder-r1-s1.state.yaml'), 600000);
+  const stale = cli(['liveness-check', '--repo', repo, '--plan', 'live'], fixture);
+  check('liveness-check: stale verdict after heartbeat timeout', stale.code === 0 && stale.json?.tasks?.[0]?.verdict === 'stale', JSON.stringify(stale.json));
+
+  // done: report file present overrides stale state
+  fs.writeFileSync(path.join(liveDir, 'tasks', 't1', 'coder-r1.md'), '## Report\nverdict: done\n');
+  const done = cli(['liveness-check', '--repo', repo, '--plan', 'live'], fixture);
+  check('liveness-check: done verdict when the report file is present', done.code === 0 && done.json?.tasks?.[0]?.verdict === 'done' && done.json?.tasks?.[0]?.report_present === true, JSON.stringify(done.json));
+
+  // missing_first_beat: dispatch old, no session files
+  fs.mkdirSync(path.join(liveDir, 'tasks', 't2'), { recursive: true });
+  writeLiveState('  - id: t1\n    status: REVIEW\n    session: 1\n    worktree: ' + path.join(liveRoot, 't1-r1') + '\n'
+    + '  - id: t2\n    status: RUNNING\n    session: 1\n    worktree: ' + path.join(liveRoot, 't2-r1') + '\n');
+  writeDispatchFile(path.join(liveDir, 'tasks', 't2', 'dispatch.json'), { at: new Date(Date.now() - 400000).toISOString(), stem: 'coder-r1', session: 1 });
+  const missBeat = cli(['liveness-check', '--repo', repo, '--plan', 'live'], fixture);
+  const t2 = missBeat.json?.tasks?.find(t => t.id === 't2');
+  check('liveness-check: missing_first_beat when dispatch is old and nothing was written', missBeat.code === 0 && t2?.verdict === 'missing_first_beat', JSON.stringify(missBeat.json));
+  const t1 = missBeat.json?.tasks?.find(t => t.id === 't1');
+  check('liveness-check: non-RUNNING tasks are reported as not_running', t1?.verdict === 'not_running');
+
+  // --- restart-requests -------------------------------------------------------
+
+  const rrEmpty = cli(['restart-requests', '--repo', repo, '--plan', 'live', '--op', 'list'], fixture);
+  check('restart-requests: list is empty initially', rrEmpty.code === 0 && rrEmpty.json?.requests?.length === 0, JSON.stringify(rrEmpty.json));
+
+  const rrAdd = cli(['restart-requests', '--repo', repo, '--plan', 'live', '--op', 'add', '--task', 't2', '--reason', 'heartbeat stale 9m', '--attempt', '1', '--session', '1'], fixture);
+  check('restart-requests: add writes one entry per task', rrAdd.code === 0 && rrAdd.json?.requests?.length === 1 && rrAdd.json?.requests?.[0]?.task === 't2' && rrAdd.json?.requests?.[0]?.reason === 'heartbeat stale 9m', JSON.stringify(rrAdd.json));
+
+  const rrReAdd = cli(['restart-requests', '--repo', repo, '--plan', 'live', '--op', 'add', '--task', 't2', '--reason', 'second death'], fixture);
+  check('restart-requests: re-add replaces the previous entry for the same task', rrReAdd.code === 0 && rrReAdd.json?.requests?.length === 1 && rrReAdd.json?.requests?.[0]?.reason === 'second death', JSON.stringify(rrReAdd.json));
+
+  const rrList = cli(['restart-requests', '--repo', repo, '--plan', 'live', '--op', 'list'], fixture);
+  check('restart-requests: list persists across calls', rrList.code === 0 && rrList.json?.requests?.length === 1);
+
+  const rrClear = cli(['restart-requests', '--repo', repo, '--plan', 'live', '--op', 'clear', '--task', 't2'], fixture);
+  check('restart-requests: clear removes the entry', rrClear.code === 0 && rrClear.json?.requests?.length === 0 && rrClear.json?.cleared === 1, JSON.stringify(rrClear.json));
+
+  const rrClearMissingTask = cli(['restart-requests', '--repo', repo, '--plan', 'live', '--op', 'clear', '--task', 't9'], fixture);
+  check('restart-requests: clear of an absent task is a no-op (0 cleared)', rrClearMissingTask.code === 0 && rrClearMissingTask.json?.cleared === 0);
+
+  const rrAddNoReason = cli(['restart-requests', '--repo', repo, '--plan', 'live', '--op', 'add', '--task', 't2'], fixture);
+  check('restart-requests: add without --reason is refused', rrAddNoReason.code === 2 && rrAddNoReason.json?.reason === 'missing_argument');
+
+  // --- fs-check: null worktree for PENDING is not a violation -----------------
+
+  cli(['cycle-create', '--repo', repo, '--plan', 'pend']);
+  const pendDir = path.join(repo, '.execution', 'pend');
+  cli(['root-resolve', '--repo', repo, '--plan', 'pend']);
+  const pendRoot = path.join(realpathPrefix(baseA), 'pend');
+  fs.writeFileSync(path.join(pendDir, 'state.yaml'), [
+    'plan_id: pend',
+    'status: RUNNING',
+    `worktrees_root: ${pendRoot}`,
+    `execution_dir: ${pendDir}`,
+    'tasks:',
+    '  - id: t1',
+    '    status: PENDING',
+    '    worktree: null',
+  ].join('\n'));
+  const pendCheck = cli(['fs-check', '--repo', repo, '--plan', 'pend'], fixture);
+  check('fs-check: PENDING task with null worktree is not a violation', pendCheck.code === 0, JSON.stringify(pendCheck.json));
+  // a RUNNING task with null worktree IS a violation
+  fs.writeFileSync(path.join(pendDir, 'state.yaml'), [
+    'plan_id: pend',
+    'status: RUNNING',
+    `worktrees_root: ${pendRoot}`,
+    `execution_dir: ${pendDir}`,
+    'tasks:',
+    '  - id: t2',
+    '    status: RUNNING',
+    '    worktree: null',
+  ].join('\n'));
+  const pendBad = cli(['fs-check', '--repo', repo, '--plan', 'pend'], fixture);
+  check('fs-check: RUNNING task with null worktree is a violation', pendBad.code === 2 && pendBad.json?.reason === 'boundary_violations', JSON.stringify(pendBad.json));
+
   // --- link in the managed path ------------------------------------------------
 
   let link = path.join(rootA, 't5-r1');

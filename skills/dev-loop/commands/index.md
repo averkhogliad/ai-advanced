@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `dev-loop-commands`
-- version: 7
+- version: 8
 - owner: Orchestrator
 - scope: command registry, shared command rules, notification formats
 - required: `../references/state-schema.md`
@@ -38,7 +38,12 @@ the bare `dev-loop <task-statement>` form is `exec`.
    context.
 3. Step 0 of every mutation command: read `.execution/index.md`, `state.yaml`, the tail
    of `log.md`; consistency check and closing of incomplete mutations by the recovery
-   protocol (`../references/state-schema.md`, sections 6 and 9).
+   protocol (`../references/state-schema.md`, sections 6 and 9). Then, before any other
+   action, apply `pending-restart.json` (`../references/state-schema.md`, section 4b):
+   `restart-requests --op list`; for every entry, run the INFRA_RETRY routing
+   (`../workflows/dev-loop.md`, STEP_02.4) and `--op clear --task <id>`. A pending
+   restart is handled before the command's own body so a silently dead child is
+   retried even when the user's message is unrelated.
 4. Mutation commands run in the active Orchestrator session; when no active session
    exists (PAUSED, BLOCKED, cycle inactive) the command opens a new one.
 5. Every transition is recorded by the WAL protocol

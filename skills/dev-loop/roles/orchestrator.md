@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `loop-orchestrator`
-- version: 10
+- version: 11
 - required: `../commands/index.md`, `../references/state-schema.md`
 - references: `../references/state-machine.md`, `../references/git-lifecycle.md`, `../references/agent-contracts.md`, `../workflows/dev-loop.md`
 - related: `../roles/planner.md`
@@ -40,11 +40,15 @@ mandatory extent (SKILL.md, section 3, rule 7).
    `agent-contracts.md`, section 12, rule 2) in the same step. Heartbeat checks against
    `*-rN-s<active-seq>.state.yaml` run between task calls; staleness is computed from the
     session's file mtimes, not from the `last_heartbeat` stamp
-    (`agent-contracts.md`, section 11, rule 3); while a harness task call
-   is in flight, Orchestrator is suspended and cannot poll — a session that returns
+    (`agent-contracts.md`, section 11, rule 3); while children are running the
+   Orchestrator polls liveness actively (`workflows/dev-loop.md`, STEP_02) via
+   `scripts/dev-loop-fs.mjs liveness-check` — it does NOT end its turn and wait,
+   because a child that dies silently never delivers a `background-result`
+   (the 2026-12-09 cycle: 78 minutes of silence). A session that returns
    without a Report (Aborted, cancel, harness failure) is handled by the interrupted
    session protocol (`state-machine.md`, section 5.2): record `SESSION_INTERRUPTED`
-   from facts (system clock, session file mtimes, worktree state), then an
+   from facts (system clock, session file mtimes, worktree state), append a
+   `pending-restart.json` entry (`state-schema.md`, section 4b), then an
    infra-retry with a fresh session. Append loop-lifecycle events to
    `.execution/loop-log.md` on each cycle status change.
    Session-type guidance (only if the harness distinguishes session types): review and
@@ -60,9 +64,16 @@ mandatory extent (SKILL.md, section 3, rule 7).
    the cycle to the reactive protocol below. A watchdog completion (exit code + JSON
    report, `agent-contracts.md`, section 12) is a wake-up, not a decision: run the
    standard liveness audit over the named child's state files, confirm or reject the
-   anomaly, route by `state-machine.md`, section 5.2. On every other wake-up
-   (subagent completion, user message) audit heartbeats of all dispatched-but-still-
-   running sessions — the cheap check piggybacks on the natural wake-up.
+   anomaly, route by `state-machine.md`, section 5.2. The watchdog skips a dispatch
+   whose authoritative report (`<stem>.md` for `coder-rN`/`reviewer-rN`/`qa-rN`
+   stems) is already on file — a present report means the session finished, and
+   a stale `state.yaml` that lags behind must not produce a false
+   `heartbeat_stale` (the 2026-12-09 cycle false-fired exactly this way on
+   `reviewer-r1`). On every other wake-up (subagent completion, user message)
+   audit heartbeats of all dispatched-but-still-running sessions — the cheap
+   check piggybacks on the natural wake-up. Step 0 of every wake-up also
+   applies `pending-restart.json` (`state-schema.md`, section 4b) before any
+   other action.
 6. Git mechanics: branches, worktree, staged squash-merge, cleanup; every
    filesystem-mutating mechanic goes through `../scripts/dev-loop-fs.mjs`
    (`../references/git-lifecycle.md`, section 2a).

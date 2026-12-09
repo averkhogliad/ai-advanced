@@ -5,7 +5,7 @@
 - id: `dev-loop`
 - name: Dev Loop
 - purpose: managed execution of an approved task statement through specialized agents with verifiable results
-- version: 6
+- version: 7
 - scope: cycle execution from the RUNNING status to a terminal state
 - owner: Orchestrator
 - participants: Orchestrator, Planner, Coder, Reviewer, Integration Agent, Gate QA, Gate Reviewer
@@ -23,6 +23,7 @@ Orchestrator checks:
 
 | # | Condition | Check | On failure |
 |---|---|---|---|
+| 0 | Pending restart requests are applied first | `restart-requests --op list` (`state-schema.md`, section 4b); for every entry, run the INFRA_RETRY routing (STEP_02.4) and `--op clear` | a request that hits the cap → STEP_06 |
 | 1 | The cycle exists, status RUNNING, Approval received | `state.yaml`, APPROVAL event in log.md | The Workflow is not executed |
 | 2 | `state.yaml` is consistent with `log.md` | WAL check (`state-schema.md`, section 6) | Recovery; not resolvable → RECOVERY_FAILED, user decision |
 | 3 | The working branch `exec/<plan-id>` exists | git | RECOVERY_FAILED |
@@ -84,22 +85,46 @@ The dispatch loop is explicit: STEP_01 → STEP_02 repeat until an exit conditio
   - no executable tasks, all incomplete are BLOCKED → STEP_07
   - all tasks DONE → STEP_08
 
-### STEP_02 — Wait and route results
+### STEP_02 — Wait and route results (active poll)
 
 - Actor: Orchestrator
-- Actions: receive the report of a finished session; classify and handle:
+- Mode: active poll, not passive wait. After STEP_01 the Orchestrator does NOT
+  end its turn to wait for `background-result` — a child that dies silently
+  never delivers one (the failure mode of the 2026-12-09 cycle: 78 minutes of
+  silence). Instead the Orchestrator keeps the turn alive and polls liveness
+  on a fixed cadence.
+- Poll loop:
+  1. `node scripts/dev-loop-fs.mjs liveness-check --repo <repo> --plan <id>` —
+     one JSON line with a `verdict` per RUNNING task and per active gate
+     session (`agent-contracts.md`, section 12, rule 4).
+  2. For every `background-result` that has arrived since the last tick,
+     classify and handle per the table below (1–4).
+  3. For every task whose `verdict` is `stale` or `missing_first_beat` —
+     confirm by reading the session's `*-s<seq>.state.yaml` facts (mtime,
+     `status:`, `last_heartbeat`); on confirmation record
+     `SESSION_INTERRUPTED` + a `pending-restart.json` entry
+     (`state-schema.md`, section 4b) and run the INFRA_RETRY routing (4);
+     on rejection, record the false positive in `log.md` and continue.
+  4. Sleep `poll_interval_sec` (default 75; tuning, not planning) via a shell
+     command; cap the total poll turn at `max_poll_lifetime_min` (default 25).
+     On cap — write the in-flight state to `state.yaml`, leave
+     `pending-restart.json` as the resumption handoff, end the turn. The next
+     wake-up (user message, watchdog exit-2, or a belated `background-result`)
+     re-enters at Preconditions, step 0, and applies the pending restart.
+- Classification and handling of a finished session:
   1. **Coder `done`** → task REVIEW; launch a Reviewer session → STEP_03.
   2. **Coder `failed`** → guard `iteration < max`: yes → REWORK → STEP_04; no → task
      BLOCKED (limit) → STEP_06.
   3. **Coder `blocked`** → BLOCKER_REPORTED; category PLAN → Planner triage (step 6.1);
      EXTERNAL → task BLOCKED → STEP_06.
-  4. **Session died without a Report / tool unavailable** → infra-retry:
-     `infra_retries` < 2 → restart the session, status RUNNING, iteration unchanged,
-     INFRA_RETRY event; cap exhausted → task BLOCKED, category EXTERNAL → STEP_06.
-     A watchdog exit-2 report (`agent-contracts.md`, section 12) enters the same route:
-     wake-up → liveness audit → confirmed `SESSION_INTERRUPTED` + INFRA_RETRY;
-     the watchdog itself never decides.
-- Transitions: after handling all available reports → STEP_01.
+  4. **Session died without a Report / tool unavailable / verdict `stale` or
+     `missing_first_beat` confirmed** → infra-retry: `infra_retries` < 2 →
+     record `pending-restart.json` (if not already), restart the session,
+     status RUNNING, iteration unchanged, INFRA_RETRY event; cap exhausted →
+     task BLOCKED, category EXTERNAL → STEP_06. A watchdog exit-2 report
+     (`agent-contracts.md`, section 12) enters the same route: it is a
+     wake-up, not a decision — the watchdog itself never decides.
+- Transitions: after handling all available reports and liveness verdicts → STEP_01.
 
 ### STEP_03 — Task review
 
