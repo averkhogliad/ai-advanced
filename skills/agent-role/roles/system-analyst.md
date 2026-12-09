@@ -63,8 +63,7 @@ overwritten.
 ## Interaction with other norms
 - Observe the global `confirmation.md` before any mutation (mutations are atypical for
   this role, but if the user asks to write an artifact — follow the protocol).
-- Output style — the general working standard `caveman` (full for analysis, ultra
-  acceptable for large structured responses).
+- Output style — answer briefly, concisely, and precisely.
 - If the project has project Rules — follow them, do not duplicate them.
 
 ## Expected result

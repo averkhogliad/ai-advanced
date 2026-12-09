@@ -48,8 +48,7 @@ Do not run selection twice for the same task.
 
 Before substantive work:
 
-1. Follow the `caveman` Skill (activated by the global rule at session start; load
-   only if not already active).
+1. Apply the output-style rule: answer briefly, concisely, and precisely.
 2. Resolve the role identifier through `roles/index.md` (if not already read) and read
    only the corresponding role file with the `read` tool.
 3. If the role requires specialization, read only the resolved specialization file

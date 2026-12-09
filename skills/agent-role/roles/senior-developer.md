@@ -76,7 +76,7 @@ subagent sessions of process skills.
 - `confirmation.md` — mandatory at every stage.
 - `mock-query-vs-command.md` — when working with tests/mocks.
 - specialization (backend/frontend/ai) — domain method and risks.
-- Output style — `caveman`.
+- Output style — answer briefly, concisely, and precisely.
 - Project Rules — source of truth for boundaries, contracts, verification commands.
 
 ## Expected result

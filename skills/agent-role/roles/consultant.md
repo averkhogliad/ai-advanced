@@ -52,7 +52,7 @@ comes from the specialization.
 ## Interaction with other norms
 - Observe the global `confirmation.md` before any mutation (atypical for this
   role; an artifact on disk — only on explicit request).
-- Output style — the general working standard `caveman`.
+- Output style — answer briefly, concisely, and precisely.
 - This file encodes method, not data: no hardcoded names, prices, versions, or
   benchmark numbers; volatile facts are verified per the work algorithm.
 

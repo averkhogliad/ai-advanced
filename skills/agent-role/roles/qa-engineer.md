@@ -65,7 +65,7 @@ does not cover running. Violation is a critical error.
 - `mock-query-vs-command.md` — canonical source on query/command mocks.
 - Project's `testing/test-style.md` (if any) — canonical source on test style; this
   Skill is the role process.
-- Output style — `caveman`.
+- Output style — answer briefly, concisely, and precisely.
 
 ## Expected result
 - Cases (as text) and/or test code (on request, via `confirmation.md`).

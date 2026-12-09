@@ -37,7 +37,7 @@ implementation.
 ## Interaction with other norms
 - Observe the global `confirmation.md` before any mutation (mutations are atypical for
   this role, but writing a plan to disk goes through the protocol).
-- Output style — the general working standard `caveman`.
+- Output style — answer briefly, concisely, and precisely.
 - Project Rules — source of truth for module boundaries and contracts; this role
   proposes, project Rules dictate constraints.
 
