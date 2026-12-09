@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `dev-loop-command-plan`
-- version: 6
+- version: 7
 - owner: Orchestrator
 - scope: behavior of the planning-only command `/dev-loop plan`
 - required: `../references/state-schema.md`, `../references/state-machine.md`, `../providers/index.md`, and the file of the resolved provider in `../providers/`
@@ -36,12 +36,12 @@ a reason; step 2 is not performed.
 |---|---|---|---|
 | 1 | Registry, per the lanes (`../references/state-machine.md`, section 1a): a cycle in PLANNING holds the planning lane → reject: the interactive planning session is single. Dev-lane cycles (RUNNING/GATE/PAUSED/dev-origin BLOCKED) and parked PLANNED cycles do not block planning → step 2 | Orchestrator | — |
 | 2 | Organizational Readiness Check, same as `/dev-loop exec` step 2, except the cycle root is not resolved | Orchestrator | Failure → report with the list of unresolved items; cycle is not created |
-| 3 | Substantive Readiness Check with clarification rounds, same as `/dev-loop exec` step 3 (`exec.md`): material gaps → clarifying questions in rounds (at most 3), answers recorded into the statement draft; remaining gaps after the cap → explicit "as is" decision of the user | Planner | Gaps closed or accepted "as is" → step 4; refused → cycle is not created |
+| 3 | Substantive Readiness Check with clarification rounds, same as `/dev-loop exec` step 3 (`exec.md`): material gaps → clarifying questions in rounds (at most 3), answers recorded into the statement draft; remaining gaps after the cap → explicit "as is" decision of the user | Planner (in-session duty — `../SKILL.md`, section 7) | Gaps closed or accepted "as is" → step 4; refused → cycle is not created |
 | 4 | Create `.execution/<plan-id>/` by `cycle-create` (state.yaml status READY, log.md, index.md entry), event READINESS_PASSED; fix `planning_provider` in state.yaml (step 7 resolution) | Orchestrator | — |
 | 5 | Approval request: show the final task statement (goal, result, criteria, risks and mitigations), wait for explicit consent | Orchestrator | Refusal → `cycle-remove`, APPROVAL_DENIED notification. Cycle is not created |
 | 6 | Approval received → event APPROVAL, status PLANNING | Orchestrator | — |
 | 7 | Resolve the planning provider per `../providers/index.md`, rule 3. Unknown provider id → reject with the reason; the structure is removed by `cycle-remove` | Orchestrator | — |
-| 8 | Execution Plan into `plan.md` by the contract of the resolved provider (`../providers/index.md`); the provider's planning-artifact id is fixed in `state.yaml` as `planning_ref` (`state-schema.md`, section 3); then the plan quality checklist (`../references/agent-contracts.md`, section 13) — blocking. The provider's own gate (for example `openspec validate`) and the checklist are both blocking, neither replaces the other: a failed check → Planner rework within PLANNING; after 2 failed attempts (per gate) → BLOCKED with the category per the cause | Planner | Problem requiring the user → step 9; plan ready → step 10 |
+| 8 | Execution Plan into `plan.md` by the contract of the resolved provider (`../providers/index.md`); the provider's planning-artifact id is fixed in `state.yaml` as `planning_ref` (`state-schema.md`, section 3); then the plan quality checklist (`../references/agent-contracts.md`, section 13) — blocking. The provider's own gate (for example `openspec validate`) and the checklist are both blocking, neither replaces the other: a failed check → Planner rework within PLANNING; after 2 failed attempts (per gate) → BLOCKED with the category per the cause | Planner (in-session duty — `../SKILL.md`, section 7) | Problem requiring the user → step 9; plan ready → step 10 |
 | 9 | Status BLOCKED, notification with the reason | Orchestrator | User decision → `/dev-loop resume` |
 | 10 | PLAN_READY notification (plan, subtasks, dependencies, parallelization); planning artifacts commit per `git-lifecycle.md` section 7a — a versioned provider artifact is committed onto the base branch before `plan_base` is fixed; fix `plan_base` (the current base-branch HEAD — after section 7a, the artifact commit itself) in `state.yaml`; loop-log `PLAN_READY`; status PLANNED. Stop — the cycle is parked: planning the next task is not blocked | Orchestrator | Continuation — `/dev-loop exec <plan-id>` (continuation branch, `exec.md`) |
 

@@ -10,7 +10,7 @@ description: >
   Skill owns the process only.
 license: MIT
 compatibility: harness-agnostic (execution capabilities per agent-contracts.md, section 14; per-harness adapters under harnesses/)
-version: 13
+version: 14
 status: approved
 metadata:
   layer: project
@@ -146,8 +146,8 @@ profile. It does not recursively load documents found through `references:` or
 
 | Operation | Required | Conditional | Not loaded by default |
 |---|---|---|---|
-| `/dev-loop plan` | `commands/index.md`, `commands/plan.md`, `commands/exec.md` (steps 2–3), `roles/orchestrator.md`, `references/state-schema.md`, `references/state-machine.md`, `references/git-lifecycle.md` (section 7a), `providers/index.md`, the resolved provider file from `providers/` | `references/agent-contracts.md` when report handling starts; `roles/planner.md` when the Planner session is launched | role contracts other than Orchestrator/Planner; professional competence content; application source |
-| `/dev-loop exec` | `commands/index.md`, `commands/exec.md`, `roles/orchestrator.md`, `references/state-schema.md`, `references/state-machine.md`, `references/git-lifecycle.md` | `workflows/dev-loop.md` from `PLANNING → RUNNING` (also via the `PLANNED` continuation branch); `references/agent-contracts.md` when report handling starts; `providers/index.md` and the resolved provider file when the `PLANNING` stage runs inside `exec` | Role contracts other than Orchestrator; professional competence content; application source |
+| `/dev-loop plan` | `commands/index.md`, `commands/plan.md`, `commands/exec.md` (steps 2–3), `roles/orchestrator.md`, `references/state-schema.md`, `references/state-machine.md`, `references/git-lifecycle.md` (section 7a), `providers/index.md`, the resolved provider file from `providers/` | `references/agent-contracts.md` when report handling starts; `roles/planner.md` from step 3 when the in-session Planner duty runs (section 7) | role contracts other than Orchestrator/Planner; professional competence content; application source |
+| `/dev-loop exec` | `commands/index.md`, `commands/exec.md`, `roles/orchestrator.md`, `references/state-schema.md`, `references/state-machine.md`, `references/git-lifecycle.md` | `workflows/dev-loop.md` from `PLANNING → RUNNING` (also via the `PLANNED` continuation branch); `references/agent-contracts.md` when report handling starts; `providers/index.md`, the resolved provider file, and `roles/planner.md` when the `PLANNING` stage runs inside `exec` (in-session Planner duty, section 7) | Role contracts other than Orchestrator; professional competence content; application source |
 | `/dev-loop status` | `commands/index.md`, `commands/status.md`, `roles/orchestrator.md`, `references/state-schema.md` | `references/state-machine.md` when interpreting a transition; `references/git-lifecycle.md` when Git detail is needed | `references/agent-contracts.md` unless report fields must be interpreted |
 | `/dev-loop pause` | `commands/index.md`, `commands/pause.md`, `roles/orchestrator.md`, `references/state-schema.md`, `references/state-machine.md`, `references/git-lifecycle.md` | none | Other role contracts; professional competence content |
 | `/dev-loop resume` | `commands/index.md`, `commands/resume.md`, `roles/orchestrator.md`, `references/state-schema.md`, `references/state-machine.md`, `references/agent-contracts.md` | `references/git-lifecycle.md` when a Git-state check is needed | Other role contracts; professional competence content |
@@ -237,6 +237,16 @@ Rules:
 ## 7. Session and context rules
 
 - Every agent works in an independent session. No shared context between sessions.
+- The Planner duty of the `PLANNING` stage (Readiness Check, clarification rounds,
+  Approval support, plan authoring, PLANNING gates) and the pre-execution plan
+  verification/revision of a parked `PLANNED` cycle are an **in-session duty**: the
+  invoking session executes them itself and interacts with the user directly; they are
+  never dispatched as a child session (vocabulary: `references/agent-contracts.md`,
+  section 14). Rationale: on an asynchronous runtime a child session cannot ask the
+  user anything, and before RUNNING no liveness machinery (watchdog, poll) runs — a
+  hung or silently dying Planner child stays invisible (2026-12-09 planning
+  incidents: 40 minutes of background planning silence; an unseen hung Planner
+  child). Child sessions are launched only by the dispatch mechanics from RUNNING.
 - Replay context for a new session is defined per role in
   `references/agent-contracts.md`, section 3.
 - Source of truth is `.execution/` files, not session history.

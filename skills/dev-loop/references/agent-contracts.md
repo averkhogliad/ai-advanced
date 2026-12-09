@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `dev-loop-agent-contracts`
-- version: 11
+- version: 12
 - owner: Orchestrator
 - scope: input and output data formats of Dev Loop participants; execution-model vocabulary (section 14)
 - required: none
@@ -337,7 +337,10 @@ under `execution_dir`:
 
 Planner is the exception: its authoritative output is the current `plan.md`, its
 session files carry no attempt number (`planner-s<seq>.progress.md`,
-`planner-s<seq>.state.yaml`) — the Planner session has no iterations.
+`planner-s<seq>.state.yaml`) — the Planner session has no iterations. These files
+exist only for a Planner child session: the in-session Planner duty of the
+`PLANNING` stage does not write them (`../SKILL.md`, section 7; section 14,
+rule 4).
 
 ```yaml
 role: coder
@@ -500,6 +503,7 @@ harness and are not part of this Skill's contract.
 | Term | Meaning | Capability requirement |
 |---|---|---|
 | child session (subagent session) | An independent agent session the Orchestrator launches for a role task. | A launch mechanism; its mode is a harness property — asynchronous (control returns to the Orchestrator immediately) or synchronous (the call blocks until the result). |
+| in-session duty | A Loop-role duty executed by the invoking session itself inside the Loop's own session — not a child session. The invoking session may hold different duties in different steps; the Actor of each step names them (`../SKILL.md`, section 7). | None beyond normal operation of the invoking session; any harness satisfies it. |
 | child-completion notification | Any signal by which the Orchestrator learns a child session finished: an event, a message injected into the session, or the return of a synchronous launch call. | Optional, and never assumed: the Loop is designed for a runtime that delivers nothing for a child that dies silently. |
 | tracked background process | A process the Orchestrator starts so that the runtime delivers its completion (exit code + stdout) to the session as a wake-up. | Optional; absence equals a failed or missed watchdog start and degrades the cycle (`state-schema.md`, section 4a) as a recorded process defect. |
 | wait primitive | A call that idles the Orchestrator for N seconds without a model request (a script sleep, a timer). | Optional; required by the active-audit mode of the cycle workflow (STEP_02). |
@@ -518,3 +522,12 @@ Rules:
 3. Incident references inside the documents (for example, the 2026-12-09 cycle) name
    failure modes this vocabulary defines; they are evidence, not harness-specific
    behavior.
+4. The `PLANNING`-stage Planner duty — and the pre-execution plan
+   verification/revision of a parked `PLANNED` cycle — is an in-session duty (the
+   canonical rule: `../SKILL.md`, section 7): it is interactive user work that a
+   child session cannot carry on an asynchronous runtime, and before RUNNING no
+   liveness machinery covers a child. On an asynchronous runtime the invoking session
+   performs it itself: its progress is visible to the user directly and is tracked in
+   the cycle state (`state.yaml`, `log.md`), not through `*s<seq>` session files.
+   Planner child sessions remain only for the RUNNING-stage Planner duties (triage,
+   Strategy Reset, follow-up planning).

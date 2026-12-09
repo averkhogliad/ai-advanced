@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `loop-orchestrator`
-- version: 12
+- version: 13
 - required: `../commands/index.md`, `../references/state-schema.md`
 - references: `../references/state-machine.md`, `../references/git-lifecycle.md`, `../references/agent-contracts.md`, `../workflows/dev-loop.md`
 - related: `../roles/planner.md`
@@ -32,7 +32,11 @@ mandatory extent (SKILL.md, section 3, rule 7).
 3. WAL write protocol and state recovery (`../references/state-schema.md`).
 4. Dispatch: slots (`max_parallel`), queue of ready tasks, re-checking conflicts by
    `areas` before launch, dependencies.
-5. Starting and stopping agents; managing independent sessions. At launch, pass each
+5. Starting and stopping agents; managing independent sessions. In `PLANNING` (and in
+   the pre-execution verification of a parked `PLANNED` cycle) no agent sessions are
+   launched: the Planner duty of the planning stage is an in-session duty
+   (`../SKILL.md`, section 7) — the invoking session executes it itself and interacts
+   with the user directly. At launch, pass each
    subagent the absolute `execution_dir`, the session seq, and the paths of the
    attempt's files (`task.md`, `<role>-rN.md`, `<role>-rN-s<seq>.progress.md`,
    `<role>-rN-s<seq>.state.yaml`). Write the dispatch record of the launched session
