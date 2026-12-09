@@ -899,6 +899,18 @@ export function dispatch(argv) {
   return COMMANDS[a.command].run(a, ctx);
 }
 
+/**
+ * True when this module is the CLI entry point. Node loads the main module
+ * through its real path (links resolved, unless --preserve-symlinks-main),
+ * while argv[1] keeps the path as typed; a skill reached through a junction
+ * would otherwise compare unequal and the CLI would exit 0 without running a
+ * command. Both sides are therefore resolved to their real path first.
+ */
+export function isEntryPoint(moduleUrl = import.meta.url, argv1 = process.argv[1]) {
+  if (typeof argv1 !== 'string' || argv1 === '') return false;
+  return isSamePath(realpathPrefix(fileURLToPath(moduleUrl)), realpathPrefix(argv1));
+}
+
 export function run(argv) {
   try {
     const out = dispatch(argv);
@@ -911,6 +923,6 @@ export function run(argv) {
   }
 }
 
-if (process.argv[1] && isSamePath(fileURLToPath(import.meta.url), process.argv[1])) {
+if (isEntryPoint()) {
   process.exit(run(process.argv.slice(2)));
 }

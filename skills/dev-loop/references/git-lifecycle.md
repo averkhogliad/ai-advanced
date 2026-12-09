@@ -121,12 +121,12 @@ from the registry is a blocker, not a cleanup candidate.
 Version limit: only the default task-branch template `exec/<task-id>-r<N>` is
 accepted; a configured custom template is a blocker until the script supports it.
 
-Regression: `scripts/dev-loop-fs.smoke.mjs` — 53 checks over pure guard functions and
-throwaway fixtures under the OS temp dir: root resolution, adoption and refusal of
+Regression: `scripts/dev-loop-fs.smoke.mjs` — a check suite over pure guard functions
+and throwaway fixtures under the OS temp dir: root resolution, adoption and refusal of
 existing directories, the cycle structure, worktree add/remove/rework/recreate,
-branch deletion, staged reset, the boundary check, a junction in the managed path and
-the argument surface. The suite never acts on a real project, the real cycle-root
-base, the home directory or a filesystem root.
+branch deletion, staged reset, the boundary check, a junction in the managed path, an
+entry point reached through a junction and the argument surface. The suite never acts
+on a real project, the real cycle-root base, the home directory or a filesystem root.
 
 Residual risk: instructions and the script cannot stop an agent that writes its own
 deletion code (`node -e`, a raw shell command). That last line is the harness: deny

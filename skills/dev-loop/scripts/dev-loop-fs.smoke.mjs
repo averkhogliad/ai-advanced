@@ -50,8 +50,8 @@ function refusal(fn) {
   }
 }
 
-function cli(args, cwd) {
-  const res = spawnSync(process.execPath, [script, ...args], { cwd, encoding: 'utf8' });
+function cli(args, cwd, entry = script) {
+  const res = spawnSync(process.execPath, [entry, ...args], { cwd, encoding: 'utf8' });
   let json = null;
   try {
     json = JSON.parse(res.stdout.trim().split(/\r?\n/).pop());
@@ -424,6 +424,27 @@ try {
     fs.unlinkSync(link);
   } else {
     console.log('skip junction scenario: the platform did not allow creating a link in the fixture');
+  }
+
+  // --- entry point reached through a junction ----------------------------------
+
+  const linkScripts = path.join(fixture, 'scripts-link');
+  let linkScriptsMade = true;
+  try {
+    fs.symlinkSync(path.dirname(script), linkScripts, WIN ? 'junction' : 'dir');
+  } catch {
+    linkScriptsMade = false;
+  }
+  if (linkScriptsMade) {
+    const linkedEntry = cli(
+      ['root-resolve', '--repo', repo, '--plan', 'p1', '--dry-run'],
+      fixture,
+      path.join(linkScripts, path.basename(script)),
+    );
+    check('entry point: the CLI runs when the script is reached through a junction', linkedEntry.code === 0 && linkedEntry.json?.ok === true && linkedEntry.json?.dry_run === true, JSON.stringify(linkedEntry.json));
+    fs.unlinkSync(linkScripts);
+  } else {
+    console.log('skip entry-point scenario: the platform did not allow creating a link in the fixture');
   }
 
   // --- argument surface --------------------------------------------------------
