@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `dev-loop-agent-contracts`
-- version: 12
+- version: 13
 - owner: Orchestrator
 - scope: input and output data formats of Dev Loop participants; execution-model vocabulary (section 14)
 - required: none
@@ -531,3 +531,9 @@ Rules:
    the cycle state (`state.yaml`, `log.md`), not through `*s<seq>` session files.
    Planner child sessions remain only for the RUNNING-stage Planner duties (triage,
    Strategy Reset, follow-up planning).
+5. An interactive duty (clarification rounds, Approval, blocker notifications) asks as
+   ordinary session text and ends the active phase — the next user message is the
+   wake-up. A pending interactive tool call is neither a suspension nor a required
+   transport: on a lazily rendering runtime a turn parked on such a call is invisible
+   to the user and reads as a dead session (the 2026-12-09 22:57 planning incident).
+   The canonical rule: `../SKILL.md`, section 7.

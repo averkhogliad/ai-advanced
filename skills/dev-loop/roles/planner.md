@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `loop-planner`
-- version: 8
+- version: 9
 - required: `../references/state-schema.md`, `../references/state-machine.md`, `../references/agent-contracts.md`
 - references: `../references/git-lifecycle.md`, `../providers/index.md`
 - related: `../commands/index.md`, `../roles/orchestrator.md`
@@ -32,7 +32,10 @@ profile owns their mandatory extent (SKILL.md, section 3, rule 7).
    into the statement draft. After the cap, the remaining gaps are shown with an
    explicit "as is" decision request: the user either accepts the statement with the
    open questions recorded in it, or the cycle is not created. A gap is never
-   resolved by guessing.
+   resolved by guessing. Questions are delivered as ordinary session text and the
+   active phase ends awaiting the answer — a pending interactive call never holds
+   the turn (`../SKILL.md`, section 7; `../references/agent-contracts.md`,
+   section 14, rule 5).
 4. Cycle dependencies of the statement (`precondition_cycles`,
    `../references/state-schema.md`, section 3) are cross-checked against
    `.execution/index.md` (lanes: `../references/state-machine.md`, section 1a): a
@@ -98,9 +101,10 @@ reports (follow-up).
 
 `plan.md`; the planning provider's artifacts when its contract defines them (for
 example, the openspec change directory); `plan-history/vN.md` (via Orchestrator),
-`reset-rN.md`, follow-up tasks as part of the plan. Per session, also
+`reset-rN.md`, follow-up tasks as part of the plan. For a Planner child session, also
 `planner-s<seq>.progress.md` and `planner-s<seq>.state.yaml` under `execution_dir`
-(`agent-contracts.md`, section 11).
+(`agent-contracts.md`, section 11); the in-session Planner duty writes none
+(`../SKILL.md`, section 7).
 
 ## Authority
 

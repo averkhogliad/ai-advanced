@@ -10,7 +10,7 @@ description: >
   Skill owns the process only.
 license: MIT
 compatibility: harness-agnostic (execution capabilities per agent-contracts.md, section 14; per-harness adapters under harnesses/)
-version: 14
+version: 15
 status: approved
 metadata:
   layer: project
@@ -247,6 +247,14 @@ Rules:
   hung or silently dying Planner child stays invisible (2026-12-09 planning
   incidents: 40 minutes of background planning silence; an unseen hung Planner
   child). Child sessions are launched only by the dispatch mechanics from RUNNING.
+- Interactive duties of planning deliver their prompts as ordinary session text and
+  end the active phase awaiting the user's next message (a suspension by user input;
+  vocabulary: `references/agent-contracts.md`, section 14). Clarification rounds, the
+  Approval request, and blocker notifications are never held open by a pending
+  interactive call: an interactive question tool may decorate the text prompt, but a
+  turn parked on a pending call is invisible on a lazily rendering harness and reads
+  as a dead session (the 2026-12-09 22:57 planning incident — the open readiness
+  question surfaced only after a forced user message).
 - Replay context for a new session is defined per role in
   `references/agent-contracts.md`, section 3.
 - Source of truth is `.execution/` files, not session history.
