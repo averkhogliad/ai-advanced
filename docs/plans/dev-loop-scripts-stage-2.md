@@ -1,6 +1,6 @@
 # План этапа 2 — Guards + dispatch (dev-loop-op.mjs)
 
-- status: draft
+- status: approved (2026-12-11)
 - date: 2026-12-10
 - role: senior-developer, specialization: backend
 - master-план: `docs/plans/dev-loop-scripts-plan.md` (этап 2 в таблице §5; решения Д1–Д4; сквозные правила §6)
@@ -304,7 +304,7 @@ resume-target --plan <id>
 | REVIEW→REWORK | `plan_update` | — | TASK_UPDATED в log (event-ref) | TRANSITION | `set status=REWORK`, `set infra_retries=0` |
 | REVIEW→INTEGRATION | `review_pass` | — | ревью-отчёт pass (файл) | TRANSITION | `set status=INTEGRATION` |
 | REWORK→RUNNING | default | `branch_template` | — | TRANSITION | `bump iteration`, `set session=1`, `set infra_retries=0`, `set branch`, `set worktree` |
-| REWORK→REWORK | `plan_update` | — | TASK_UPDATED в log | TRANSITION | — |
+| ~~REWORK→REWORK~~ | ~~plan_update~~ | — | — | — | Удалено: нет строки в state-machine §4; код даёт `unknown_transition` |
 | INTEGRATION→INTEGRATED | `staged_green` | — | факт: merge прошёл + тесты зелёные (файл/сводка) | TRANSITION | `set status=INTEGRATED` |
 | INTEGRATION→REWORK | `tests_red` | `iteration_lt_max` | факт: тесты красные + триаж Planner'а | TRANSITION | `set status=REWORK` |
 | INTEGRATION→BLOCKED | `integration_unresolved` | `blocker_recorded(PLAN)` | integration-отчёт unresolved | TRANSITION | `set status=BLOCKED` |
@@ -503,7 +503,7 @@ regex-форматы.
 | 11 | Evidence-политика: каждое evidence-требование строки: без флага → 2 `evidence_missing`; несуществующий путь → `evidence_not_found`; `event:<id>` несуществующий → `evidence_bad_ref`; существующие — ok; evidence попал в detail события | §4 | политика enforced |
 | 12 | WAL-интеграция: успешный transition → log-строка с событием и суффиксом `ops=` содержит edit set; state.last+1; предусловие: state.last отстаёт от logMax (fixture с pending-событием) → все мутации 2 `incomplete_state` | этап 1 §3.1/§3.4 | контракт соблюдён |
 | 13 | Lane-guard: fixture с двумя .execution-циклами: второй PLANNED→RUNNING при RUNNING первого → 2 `dev_lane_busy`; parking-цикл (PLANNED) — не блокирует; BLOCKED-dev держит лейн | §1a | по §3.3 |
-| 14 | arg-surface: неизвестная команда/флаг → 2; bad_id (`--task T_1`, великие буквы); `--to` вне статусов; `--level` мусор; `--detail` с `\n` (→ 2, ОВ-В4 default); `--branch` вне шаблона → guard `branch_template` | шаг 1 плана | полный отказ-набор |
+| 14 | arg-surface: неизвестная команда/флаг → 2; bad_id (`--task bad/id`, `--plan P1`); `T1`/`T_1` легальны; `--to` вне статусов; `--level` мусор; `--detail` с `\n` → 4 `bad_value` (ОВ-В4); `--branch` вне шаблона → guard `branch_template` | шаг 1 плана | полный отказ-набор |
 | 15 | Регресс: `lib/state-io.smoke.mjs`, `lib/journal.smoke.mjs`, `dev-loop-wal.smoke.mjs`, `dev-loop-fs.smoke.mjs`, `watchdog.smoke.mjs` — зелёные; diff `scripts/` — только новые файлы этапа 2 | этап 0-1 DoD | exit 0 |
 
 ## 8. DoD
@@ -616,3 +616,84 @@ regex-форматы.
    1:1; вызовы команд в workflows/roles/commands).
 10. **Отчёт и передача на приёмку**: фикстуры, решения по ОВ (В5-В11; статусы В1-В4),
     diff-обзор, обновление master §5a (статус).
+
+## 12. Финальные решения open-questions 2026-12-11 (приоритет над §2–§9)
+
+Источник: `docs/plans/dev-loop-scripts-open-questions.md`, решения 7, 10, 11, 12, 16
+и раздел «Правки, которые эти решения вносят в планы/доки». Где текст §2–§9
+противоречит этому разделу — действует §12.
+
+### 12.1 Executor specialization удалён
+
+- Никакой `domain_valid`-guard, чтения `## Executor specialization` из `task.md`
+  и домен-валидации в `dispatch-plan`/`dispatch-apply`.
+- Поле `agent` в state остаётся launch-данными; домен/специализация резолвятся
+  сессией по role-routing, не Loop.
+- Из док-правок §6 удалить пункты про orchestrator 11 / agent-contracts 13.7 /
+  task.md / STEP_01 domain-валидацию. В §3.3 guard `domain_valid` не реализуется;
+  в §7 фикстуре 4 кейсы `domain_invalid`/`domain_missing` снимаются.
+- ОВ-В5 закрыт: список доменов не нужен.
+
+### 12.2 blocked_from
+
+- `state-schema` §3: новое поле `blocked_from: null`
+  (enum `RUNNING|GATE|PLANNING|PLANNED|null`).
+- Переход в `BLOCKED` атомарно (в том же `apply-state`) пишет `blocked_from` =
+  from-статус.
+- Выход из `BLOCKED` очищает `blocked_from` (`set-null`).
+- `resume-target`: primary — `blocked_from`; fallback — реконструкция из log
+  (последнее `<STATUS>→BLOCKED`); расхождение field vs log → recovery-маршрут
+  (`blocked_from_mismatch`), не молчаливый выбор.
+- Stage 0/1 lib: аддитивно добавить поле в state-дескриптор `state-io` и в
+  canonical `state-write`; существующие сигнатуры/поведение не менять; smoke
+  этапов 0/1 остаются зелёными. Это осознанное расширение DoD 2 §8: additive
+  descriptor changes разрешены, если stage 0/1 smoke зелёные.
+
+### 12.3 max_infra_retries
+
+- `budget.max_infra_retries` (по умолчанию 2) вместо константы 2.
+- `retry-check` и guard `infra_lt_cap` читают `budget.max_infra_retries`;
+  отсутствие поля в старом state → default 2.
+- `state-schema` §3 budget; `config.defaults.yaml` не используется — это state-поле,
+  а не project-config.
+- Stage 0/1 descriptor `budget` аддитивно дополняется; `state-write` canonical
+  пишет default 2; smoke этапов 0/1 зелёные.
+
+### 12.4 Item-id regex
+
+- `--task`/subject — `^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$` (`loop` reserved), без точки.
+- `--plan` — strict lowercase `assertId`.
+
+### 12.5 Blocker category
+
+- Guard `blocker_recorded` принимает union §10
+  (`IMPLEMENTATION|REVIEW|PLAN|EXTERNAL`); ролевые подмножества не сужают валидацию.
+
+### 12.6 Evidence
+
+- Script проверяет только существование `--evidence` (path/event-ref); содержимое —
+  `report-check` этапа 4. Это уже §4, подтверждается.
+
+### 12.7 DoD-добавление
+
+- Stage 0/1 smoke зелёные после аддитивных descriptor-правок.
+- Smoke §7 дополняется: `blocked_from` set/clear/fallback/mismatch;
+  `max_infra_retries` из budget (0/1/2/3); task `T1`; отсутствие domain-guard.
+
+## 13. Приёмка (2026-12-11)
+
+- Статус: approved. `dev-loop-op` smoke 188/188; WAL 131/131; регресс state-io
+  150/150, journal 106/106, fs 68/68, watchdog 10/10.
+- Независимое ревью: PASS после двух раундов. Закрыты F1–F12: builtin
+  `PLANNING→RUNNING`, legacy `blocked_from` fallback, `PAUSED→CANCELLED`,
+  doc-вызовы `--plan/--task`, остатки Executor specialization, cap из budget,
+  `state-write --from blocked_from`, `REWORK→REWORK`, INIT, smoke assertions,
+  dispatch pool order, GATE evidence count.
+- §12 решения применены: Executor specialization удалён из Dev Loop, `blocked_from`
+  в state-schema, `max_infra_retries` в budget, item-id regex, blocker union.
+- Известные MINOR/INFO follow-up: `dispatch-apply` сниппеты без `--plan`;
+  `blocked_from_unresolved` не описан в доках; нет smoke на legacy no-origin и
+  planning-lane; invalid-enum smoke; `minEvidence` считает дубли путей; reason
+  `resumed` у очистки `paused_from` при cancel; `indexRows` fail-closed политика;
+  `docs/plans` §3.2 синхронизирован; `commands/exec.md`/`plan.md` status change
+  без `transition` — pre-existing. Не блокируют этап 3.

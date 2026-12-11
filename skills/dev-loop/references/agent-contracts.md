@@ -71,8 +71,6 @@ plan — a rewrite with a `TASK_UPDATED` event in log.md.
 - <task-id list; N/A if none>
 ## Affected areas
 - <files/modules; for conflict re-check>
-## Executor specialization
-- <role/specialization>
 ```
 
 `task.md` does not include: new requirements or acceptance-criteria changes,
@@ -296,7 +294,7 @@ reset_number: <1 | 2>
 - r<N>: <compressed cause, at most 5 lines per attempt>
 
 ### New approach
-- Change: approach | decomposition | executor specialization
+- Change: approach | decomposition
 - Rationale: <why the previous approach does not work>
 - Difference: <verifiable difference from previous attempts>
 
@@ -483,9 +481,7 @@ Checks:
    id.
 6. Areas: each task lists affected areas; potentially conflicting areas across
    parallel tasks are identified explicitly.
-7. Executor specialization: each task's domain attribute is present and valid
-   (backend/frontend), resolvable per the session role-routing rule.
-8. Traceability: a task → requirement link for every task; nothing outside the
+7. Traceability: a task → requirement link for every task; nothing outside the
    approved statement is planned.
 
 A failed check is recorded with the exact item; the rework fixes the plan, not the

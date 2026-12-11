@@ -28,7 +28,7 @@ against this table before using a provider file.
 2. Every provider produces the same output: `plan.md` in the format owned by
    `../references/agent-contracts.md` and `../roles/planner.md` — atomic tasks with
    ID, requirement, expected result, acceptance criteria, dependencies, `areas`,
-   complexity estimate, executor specialization, traceability to the original
+   complexity estimate, traceability to the original
    requirements. The Loop does not know the source format of the plan. Every
    `plan.md` passes the quality checklist (`../references/agent-contracts.md`,
    section 13) before PLAN_READY.

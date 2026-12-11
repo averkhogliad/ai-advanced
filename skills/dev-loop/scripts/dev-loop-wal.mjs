@@ -77,7 +77,7 @@ const BLOCKER_FIELDS = [
 const BLOCKER_REQUIRED = ['id', 'task', 'category', 'description', 'reported_by'];
 
 const STATE_SCALARS = [
-  'plan_id', 'status', 'paused_from', 'plan_version', 'planning_provider',
+  'plan_id', 'status', 'paused_from', 'blocked_from', 'plan_version', 'planning_provider',
   'planning_ref', 'plan_base', 'working_branch', 'base_branch', 'worktrees_root',
   'execution_dir',
 ];
@@ -87,11 +87,11 @@ const STATE_MAPS = {
   git_templates: ['task_branch', 'integration_subject', 'finalization_subject'],
   budget: [
     'max_parallel', 'max_iterations_per_task', 'max_gate_rounds', 'gate_rounds_used',
-    'heartbeat_timeout_min',
+    'heartbeat_timeout_min', 'max_infra_retries',
   ],
 };
 const STATE_INPUT_FIELDS = new Set([
-  'plan_id', 'status', 'paused_from', 'plan_version', 'planning_provider',
+  'plan_id', 'status', 'paused_from', 'blocked_from', 'plan_version', 'planning_provider',
   'planning_ref', 'plan_base', 'precondition_cycles', 'integration', 'git_templates',
   'working_branch', 'base_branch', 'worktrees_root', 'execution_dir', 'budget',
   'tasks', 'blockers',
@@ -613,7 +613,7 @@ function splitPathValue(value, useLast = false) {
 const NUMERIC_FIELDS = new Set([
   'plan_version', 'last_applied_event_id', 'iteration', 'session', 'infra_retries',
   'event_id', 'max_parallel', 'max_iterations_per_task', 'max_gate_rounds',
-  'gate_rounds_used', 'heartbeat_timeout_min',
+  'gate_rounds_used', 'heartbeat_timeout_min', 'max_infra_retries',
 ]);
 
 const FORBIDDEN_PATHS = new Set(['plan_id', 'last_applied_event_id', 'updated', 'version']);
@@ -751,6 +751,7 @@ function applyUserOp(doc, op, eventId, ts) {
   if (op.kind === 'set') {
     const value = op.raw === undefined ? op.value : resolveSetValue(doc, op.path, op.raw);
     const edit = { op: 'set', path: op.path, value };
+    if (op.path === 'blocked_from') edit.allowInsert = true;
     if (op.reason) edit.reason = op.reason;
     const applied = { op: 'set', path: op.path, value };
     if (op.reason) applied.reason = op.reason;
@@ -758,6 +759,7 @@ function applyUserOp(doc, op, eventId, ts) {
   }
   if (op.kind === 'set-null') {
     const edit = { op: 'set-null', path: op.path };
+    if (op.path === 'blocked_from') edit.allowInsert = true;
     if (op.reason) edit.reason = op.reason;
     const applied = { op: 'set-null', path: op.path };
     if (op.reason) applied.reason = op.reason;
@@ -870,10 +872,19 @@ function validateFromFields(from) {
   if (from.plan_id !== undefined && typeof from.plan_id !== 'string') {
     malformed('bad_from', '"plan_id" must be a string');
   }
-  for (const pathExpr of ['paused_from', 'planning_ref', 'plan_base']) {
+  for (const pathExpr of ['paused_from', 'planning_ref', 'plan_base', 'blocked_from']) {
     const value = nestedValue(from, pathExpr);
     if (value !== undefined && value !== null && typeof value !== 'string') {
       malformed('bad_from', `"${pathExpr}" must be a string or null`);
+    }
+  }
+  const blockedFrom = nestedValue(from, 'blocked_from');
+  if (blockedFrom !== undefined && blockedFrom !== null) {
+    if (!['RUNNING', 'GATE', 'PLANNING', 'PLANNED'].includes(blockedFrom)) {
+      malformed('bad_from', '"blocked_from" must be RUNNING|GATE|PLANNING|PLANNED or null');
+    }
+    if (from.status !== 'BLOCKED') {
+      malformed('bad_from', '"blocked_from" applies only to a BLOCKED cycle');
     }
   }
   if (from.precondition_cycles !== undefined && from.precondition_cycles !== null
@@ -1176,10 +1187,66 @@ function missingStateFields(data) {
   return missing;
 }
 
+function blockedOriginFromEntries(entries) {
+  for (let i = entries.length - 1; i >= 0; i--) {
+    const entry = entries[i];
+    if (entry.event !== 'TRANSITION' || entry.subject !== 'loop') continue;
+    if (!/→BLOCKED\b/.test(entry.detail ?? '')) continue;
+    const match = /(?:^|\s)([A-Z]+)→BLOCKED\b/.exec(entry.detail ?? '');
+    if (match) return match[1];
+  }
+  return null;
+}
+
+/**
+ * Status/field consistency of cycle-level `blocked_from` (stage 2, decision 12.2).
+ * A legacy file without the field is not inconsistent when the log still carries
+ * the `<STATUS>→BLOCKED` origin: the fact becomes an INFO warning and the reader
+ * falls back to the log. An explicit value that disagrees with the log, or an
+ * explicit null on BLOCKED, is a recovery defect.
+ */
+function blockedFromFacts(data, hasField, entries) {
+  const defects = [];
+  const warnings = [];
+  const allowed = new Set(['RUNNING', 'GATE', 'PLANNING', 'PLANNED']);
+  if (data.blocked_from !== null && !allowed.has(data.blocked_from)) {
+    defects.push({ kind: 'bad_blocked_from', value: data.blocked_from });
+  }
+  const logOrigin = blockedOriginFromEntries(entries);
+  if (data.status === 'BLOCKED') {
+    if (!hasField) {
+      if (logOrigin !== null) {
+        warnings.push({ line_no: null, flag: 'blocked_from_missing_legacy', value: logOrigin });
+      } else {
+        defects.push({ kind: 'blocked_from_unresolved', status: data.status });
+      }
+    } else if (data.blocked_from === null) {
+      defects.push({
+        kind: 'blocked_from_mismatch', status: data.status,
+        blocked_from: null, log_origin: logOrigin,
+      });
+    } else if (logOrigin !== null && logOrigin !== data.blocked_from) {
+      defects.push({
+        kind: 'blocked_from_mismatch', status: data.status,
+        blocked_from: data.blocked_from, log_origin: logOrigin,
+      });
+    }
+  } else if (data.blocked_from !== null) {
+    defects.push({
+      kind: 'blocked_from_mismatch', status: data.status, blocked_from: data.blocked_from,
+    });
+  }
+  return { defects, warnings };
+}
+
 function stateCrossDefects(data, logIds) {
   const defects = [];
   if (!CYCLE_STATUSES.has(data.status)) {
     defects.push({ kind: 'bad_status', scope: 'cycle', value: data.status });
+  }
+  const retryCap = data.budget?.max_infra_retries;
+  if (retryCap !== null && (!Number.isSafeInteger(retryCap) || retryCap < 0)) {
+    defects.push({ kind: 'bad_max_infra_retries', value: retryCap });
   }
   const taskIds = new Set();
   for (const task of data.tasks) {
@@ -1245,6 +1312,14 @@ function cmdCheck(a, ctx) {
     for (const pathExpr of missingStateFields(data)) {
       defects.push({ kind: 'missing_field', path: pathExpr });
     }
+    let stateDoc = null;
+    try {
+      stateDoc = parseDoc(stateText, KIND.STATE);
+    } catch { /* readData already classified the format */ }
+    const hasBlockedFrom = stateDoc !== null && stateDoc.root.entries.has('blocked_from');
+    const blocked = blockedFromFacts(data, hasBlockedFrom, entries);
+    defects.push(...blocked.defects);
+    warnings.push(...blocked.warnings);
     if (report.damaged.length > 0 && entries.length === 0) {
       verdict = 'unreadable';
       defects.push({ kind: 'log_unreadable', damaged: report.damaged.length });
@@ -1294,7 +1369,8 @@ function replayPending(stateDoc, pending) {
         const step = op.n === undefined ? 1 : op.n;
         doc = applyBump(doc, op.path, step).doc;
       } else if (['set', 'set-null', 'append', 'remove', 'replace'].includes(op.op)) {
-        doc = editDoc(doc, [op]).doc;
+        const edit = op.path === 'blocked_from' ? { ...op, allowInsert: true } : op;
+        doc = editDoc(doc, [edit]).doc;
       } else {
         malformed('bad_edits', `event ${entry.event_id} carries an unknown edit operation: ${op.op}`);
       }
@@ -1412,6 +1488,8 @@ function cmdRecover(a, ctx) {
     for (const pathExpr of missingStateFields(state.data)) {
       defects.push({ kind: 'missing_field', path: pathExpr });
     }
+    const hasBlockedFrom = state.doc.root.entries.has('blocked_from');
+    defects.push(...blockedFromFacts(state.data, hasBlockedFrom, entries).defects);
     if (lastApplied > (logMax ?? 0)) {
       defects.push({
         kind: 'log_lost_tail', last_applied_event_id: lastApplied, last_log_event_id: scan.maxValid,

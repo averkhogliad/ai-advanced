@@ -88,12 +88,16 @@ function renderBlocker(blocker, eol) {
 function stateText({
   plan = 'p1', status = 'RUNNING', last = 42, updated = OLD,
   tasks = [], blockers = [], extraTop = null, eol = '\n',
+  blockedFrom = undefined, maxInfraRetries = undefined,
 } = {}) {
   const lines = [
     'version: 1',
     `plan_id: ${plan}`,
     `status: ${status}`,
     'paused_from: null',
+  ];
+  if (blockedFrom !== undefined) lines.push(`blocked_from: ${yv(blockedFrom)}`);
+  lines.push(
     'plan_version: 1',
     'planning_provider: builtin',
     'planning_ref: null',
@@ -118,7 +122,8 @@ function stateText({
     '  max_gate_rounds: 3',
     '  gate_rounds_used: 0',
     '  heartbeat_timeout_min: 7',
-  ];
+  );
+  if (maxInfraRetries !== undefined) lines.push(`  max_infra_retries: ${maxInfraRetries}`);
   if (extraTop !== null) lines.push(extraTop);
   lines.push('tasks:');
   for (const task of tasks) lines.push(...renderTask(task, ''));
@@ -1063,6 +1068,140 @@ tmpFixture('dev-loop-wal-smoke-', (root) => {
     const equalsFlag = run(repo, ['index', '--plan=p3', '--op=update', '--status=COMPLETED']);
     check('18. index update: --flag=value is accepted',
       equalsFlag.code === 0 && fs.readFileSync(indexFile, 'utf8').includes('p3 | COMPLETED |'));
+  }
+
+  // --- 19. blocked_from: set/clear, status consistency -------------------------
+  {
+    const repo = makeRepo(root, 's19');
+    writeState(repo, 'p1', stateText({ status: 'RUNNING', last: 1 }));
+    writeLog(repo, 'p1', [logLine(1, 'loop', 'READINESS_PASSED', '-')]);
+    const set = run(repo, ['apply-state', '--plan', 'p1', '--event', 'TRANSITION', '--set', 'blocked_from=RUNNING']);
+    check('19. blocked_from set on a legacy state inserts the field atomically',
+      set.code === 0 && /^blocked_from: RUNNING$/m.test(readState(repo, 'p1')),
+      JSON.stringify(set.json));
+
+    const clear = run(repo, ['apply-state', '--plan', 'p1', '--event', 'UNBLOCK',
+      '--setnull', 'blocked_from', '--reason', 'blocked origin cleared']);
+    check('19. blocked_from clear writes canonical null with the reason',
+      clear.code === 0
+      && /^blocked_from: null  # blocked origin cleared$/m.test(readState(repo, 'p1')),
+      JSON.stringify(clear.json));
+
+    writeState(repo, 'p1', stateText({ status: 'RUNNING', last: 1, blockedFrom: 'RUNNING' }));
+    writeLog(repo, 'p1', [logLine(1, 'loop', 'READINESS_PASSED', '-')]);
+    const runningWithOrigin = run(repo, ['check', '--plan', 'p1']);
+    check('19. check flags a non-BLOCKED status with blocked_from set',
+      runningWithOrigin.code === 0 && runningWithOrigin.json?.verdict === 'inconsistent'
+      && (runningWithOrigin.json?.defects ?? []).some((d) => d.kind === 'blocked_from_mismatch'),
+      JSON.stringify(runningWithOrigin.json));
+
+    writeState(repo, 'p1', stateText({ status: 'BLOCKED', last: 1, blockedFrom: null }));
+    writeLog(repo, 'p1', [logLine(1, 'loop', 'READINESS_PASSED', '-')]);
+    const blockedWithout = run(repo, ['check', '--plan', 'p1']);
+    check('19. check flags BLOCKED with blocked_from null',
+      blockedWithout.code === 0 && blockedWithout.json?.verdict === 'inconsistent'
+      && (blockedWithout.json?.defects ?? []).some((d) => d.kind === 'blocked_from_mismatch'),
+      JSON.stringify(blockedWithout.json));
+
+    writeState(repo, 'p1', stateText({ status: 'BLOCKED', last: 1, includeBlockedFrom: false }));
+    writeLog(repo, 'p1', [logLine(1, 'loop', 'TRANSITION', 'RUNNING→BLOCKED')]);
+    const legacyCheck = run(repo, ['check', '--plan', 'p1']);
+    check('F2. legacy BLOCKED without the field and with a log origin is consistent + INFO warning',
+      legacyCheck.code === 0 && legacyCheck.json?.verdict === 'consistent'
+      && (legacyCheck.json?.warnings ?? []).some((w) => w.flag === 'blocked_from_missing_legacy'),
+      JSON.stringify(legacyCheck.json));
+    const legacyRecover = run(repo, ['recover', '--plan', 'p1']);
+    check('F2. recover no-pending accepts the same legacy state as consistent',
+      legacyRecover.code === 0 && legacyRecover.json?.verdict === 'consistent',
+      JSON.stringify(legacyRecover.json));
+
+    writeState(repo, 'p1', stateText({ status: 'BLOCKED', last: 1, blockedFrom: 'RUNNING' }));
+    writeLog(repo, 'p1', [logLine(1, 'loop', 'TRANSITION', 'PLANNING→BLOCKED')]);
+    const explicitMismatch = run(repo, ['check', '--plan', 'p1']);
+    check('F2. an explicit blocked_from that disagrees with the log is inconsistent',
+      explicitMismatch.code === 0 && explicitMismatch.json?.verdict === 'inconsistent'
+      && (explicitMismatch.json?.defects ?? []).some((d) => d.kind === 'blocked_from_mismatch'),
+      JSON.stringify(explicitMismatch.json));
+    const explicitRecover = run(repo, ['recover', '--plan', 'p1']);
+    check('F2. recover no-pending does not hide an explicit blocked_from mismatch',
+      explicitRecover.code === 0 && explicitRecover.json?.verdict === 'inconsistent'
+      && (explicitRecover.json?.defects ?? []).some((d) => d.kind === 'blocked_from_mismatch'),
+      JSON.stringify(explicitRecover.json));
+
+    writeState(repo, 'p1', stateText({ status: 'BLOCKED', last: 1, blockedFrom: 'PLANNING' }));
+    writeLog(repo, 'p1', [logLine(1, 'loop', 'READINESS_PASSED', '-')]);
+    const blockedWith = run(repo, ['check', '--plan', 'p1']);
+    check('19. check accepts BLOCKED with a valid blocked_from',
+      blockedWith.code === 0 && blockedWith.json?.verdict === 'consistent',
+      JSON.stringify(blockedWith.json));
+
+    writeState(repo, 'p1', stateText({ status: 'BLOCKED', last: 1, blockedFrom: 'WEIRD' }));
+    writeLog(repo, 'p1', [logLine(1, 'loop', 'READINESS_PASSED', '-')]);
+    const badOrigin = run(repo, ['check', '--plan', 'p1']);
+    check('19. check flags an unknown blocked_from value',
+      badOrigin.code === 0 && (badOrigin.json?.defects ?? []).some((d) => d.kind === 'bad_blocked_from'),
+      JSON.stringify(badOrigin.json));
+  }
+
+  // --- 20. budget.max_infra_retries: canonical default and override ------------
+  {
+    const repo = makeRepo(root, 's20');
+    planDir(repo, 'p1');
+    planDir(repo, 'p2');
+    const createdDefault = run(repo, ['state-write', '--plan', 'p1', '--from', JSON.stringify(fullFrom(repo, 'p1'))]);
+    const defaultText = readState(repo, 'p1');
+    check('20. state-write writes canonical blocked_from null and max_infra_retries 2',
+      createdDefault.code === 0
+      && /^blocked_from: null$/m.test(defaultText)
+      && /^  max_infra_retries: 2$/m.test(defaultText),
+      JSON.stringify(createdDefault.json));
+
+    const overridden = fullFrom(repo, 'p2');
+    overridden.budget = { ...overridden.budget, max_infra_retries: 1 };
+    const createdOverride = run(repo, ['state-write', '--plan', 'p2', '--from', JSON.stringify(overridden)]);
+    check('20. state-write preserves an explicit max_infra_retries',
+      createdOverride.code === 0 && /^  max_infra_retries: 1$/m.test(readState(repo, 'p2')),
+      JSON.stringify(createdOverride.json));
+
+    planDir(repo, 'p3');
+    const withBlockedFrom = fullFrom(repo, 'p3');
+    withBlockedFrom.blocked_from = null;
+    const createdBlockedFrom = run(repo, ['state-write', '--plan', 'p3', '--from', JSON.stringify(withBlockedFrom)]);
+    check('F7. state-write --from accepts blocked_from null',
+      createdBlockedFrom.code === 0 && /^blocked_from: null$/m.test(readState(repo, 'p3')),
+      JSON.stringify(createdBlockedFrom.json));
+
+    planDir(repo, 'p4');
+    const invalidBlockedFrom = fullFrom(repo, 'p4');
+    invalidBlockedFrom.blocked_from = 'RUNNING';
+    const createdInvalid = run(repo, ['state-write', '--plan', 'p4', '--from', JSON.stringify(invalidBlockedFrom)]);
+    check('F7. state-write --from rejects blocked_from on a non-BLOCKED creation',
+      createdInvalid.code === 4 && createdInvalid.json?.reason === 'bad_from',
+      JSON.stringify(createdInvalid.json));
+
+    const bumped = run(repo, ['apply-state', '--plan', 'p1', '--event', 'TRANSITION',
+      '--set', 'budget.max_infra_retries=3']);
+    writeLog(repo, 'p1', [logLine(1, 'loop', 'READINESS_PASSED', '-')]);
+    const checked = run(repo, ['check', '--plan', 'p1']);
+    check('20. max_infra_retries accepts a non-negative integer override',
+      bumped.code === 0 && /^  max_infra_retries: 3$/m.test(readState(repo, 'p1'))
+      && checked.code === 0 && checked.json?.verdict === 'consistent',
+      JSON.stringify(checked.json));
+
+    const zero = run(repo, ['apply-state', '--plan', 'p1', '--event', 'TRANSITION',
+      '--set', 'budget.max_infra_retries=0']);
+    check('20. max_infra_retries=0 is a valid budget value', zero.code === 0,
+      JSON.stringify(zero.json));
+
+    const bad = run(repo, ['apply-state', '--plan', 'p1', '--event', 'TRANSITION',
+      '--set', 'budget.max_infra_retries=abc']);
+    check('20. a non-numeric max_infra_retries is bad_value',
+      bad.code === 4 && bad.json?.reason === 'bad_value', JSON.stringify(bad.json));
+
+    const leadingZero = run(repo, ['apply-state', '--plan', 'p1', '--event', 'TRANSITION',
+      '--set', 'budget.max_infra_retries=09']);
+    check('20. a leading zero max_infra_retries is bad_value',
+      leadingZero.code === 4 && leadingZero.json?.reason === 'bad_value', JSON.stringify(leadingZero.json));
   }
 
   finish();

@@ -61,26 +61,32 @@ The dispatch loop is explicit: STEP_01 → STEP_02 repeat until an exit conditio
 - Actor: Orchestrator
 - Input: `state.yaml`, `plan.md`
 - Actions:
-  1. Move PENDING tasks whose dependencies are satisfied (all `depends_on` are DONE) to
-     READY (event, WAL).
-  2. From READY select launch candidates: a slot is free (active coders < `max_parallel`);
-     intersection of `areas` with active tasks is empty; an explicit plan conflict is
-     absent.
-  3. For each candidate: verify the task's domain attribute (`Executor specialization`
-     in `task.md`) is present and valid (backend/frontend); missing or invalid → task
-     BLOCKED, category EXTERNAL, the session is not launched. Resolution of the domain
-     into competence and specialization happens inside the coder session per the
-     session role-routing rule; a resolution failure there is reported by the subagent
-      as a Blocker with category EXTERNAL. Create the task branch and the worktree by
-      `worktree-add` (`git-lifecycle.md`, section 2a; a refusal makes the task BLOCKED,
-      category EXTERNAL) and record the returned path in `state.yaml` through
-      `dev-loop-wal.mjs apply-state`; `task.md` from
-     the plan; transition READY → RUNNING (`iteration` = 1, `infra_retries` = 0);
-     launch a Coder session with the replay context (`agent-contracts.md`, section 3).
+  1. Compute the dispatch round with
+     `node <skill-dir>/scripts/dev-loop-op.mjs dispatch-plan --repo <repo> --plan <id>`:
+     dependency promotions (PENDING → READY candidates), slot and `areas` filtering,
+     rejected entries with machine reasons and a route hint. The slots/areas/deps
+     calculations are not repeated by hand.
+  2. Apply the promotions with
+     `node <skill-dir>/scripts/dev-loop-op.mjs dispatch-apply --repo <repo> --plan <id> --op promote --tasks <csv>`;
+     every task is one WAL transition (`PENDING → READY`). A repeated round re-reads
+     `dispatch-plan`; an already promoted task is refused `bad_from`.
+  3. For each candidate of the round: create the task branch and the worktree by
+     `worktree-add` (`git-lifecycle.md`, section 2a; a refusal makes the task BLOCKED,
+     category EXTERNAL) and apply the launch with
+     `node <skill-dir>/scripts/dev-loop-op.mjs dispatch-apply --repo <repo> --plan <id> --op launch --task <id> --branch <branch> --worktree <path>`
+     (guards `slot_free`, `areas_clear`, `branch_template`; `iteration` = 1 on first
+     entry, preserved on re-entry; `session` = 1 on first entry, +1 on re-entry;
+     `infra_retries` = 0). The task's domain
+     and specialization are resolved inside the coder session by the session
+     role-routing rule; the Loop does not read or validate an executor-specialization
+     attribute. Then launch a Coder session with the replay context
+     (`agent-contracts.md`, section 3).
   4. Write the dispatch record (`agent-contracts.md`, section 12, rule 2) and, at
      workflow entry, start the watchdog (`state-schema.md`, section 4a; `roles/orchestrator.md`, 5a).
-- Check: every transition by WAL; the specialization file exists; the branch and
-  worktree exist; `task.md` is created; the dispatch record exists.
+- Check: every transition by the operation guard/WAL; the branch and worktree exist;
+  `task.md` is created; the dispatch record exists; after a crash between dispatch
+  calls the round is recomputed by `dispatch-plan` (a partial promote/launch is visible
+  in state.yaml).
 - Transitions:
   - candidates launched or active tasks exist → STEP_02
   - no executable tasks, all incomplete are BLOCKED → STEP_07
@@ -128,38 +134,55 @@ The dispatch loop is explicit: STEP_01 → STEP_02 repeat until an exit conditio
      resumption handoff, and end the active phase. The next wake-up (user
      message, watchdog exit-2, or a belated child-completion notification)
      re-enters at Preconditions, step 0, and applies the pending restart.
-- Classification and handling of a finished session:
-  1. **Coder `done`** → task REVIEW; launch a Reviewer session → STEP_03.
-  2. **Coder `failed`** → guard `iteration < max`: yes → REWORK → STEP_04; no → task
-     BLOCKED (limit) → STEP_06.
-  3. **Coder `blocked`** → BLOCKER_REPORTED; category PLAN → Planner triage (step 6.1);
-     EXTERNAL → task BLOCKED → STEP_06.
+- Classification and handling of a finished session (the transition is applied by
+  `dev-loop-op.mjs transition`; the evidence is the attempt's report file):
+  1. **Coder `done`** → `transition --plan <plan-id> --task <ID> --to REVIEW --clause
+     coder_done --evidence <coder-rN.md>`; launch a Reviewer session → STEP_03.
+  2. **Coder `failed`** → `transition --plan <plan-id> --task <ID> --to REWORK --clause
+     coder_failed --evidence <coder-rN.md>`; guard `iteration < max` is enforced by the
+     command. Guard not satisfied → `transition --plan <plan-id> --task <ID> --to BLOCKED
+     --clause iteration_limit --evidence ...` → STEP_06.
+  3. **Coder `blocked`** → record the blocker
+     (`apply-state --append blockers --event BLOCKER_REPORTED`) and then
+     `transition --plan <plan-id> --task <ID> --to BLOCKED --clause coder_blocked
+     --evidence <coder-rN.md>`; category PLAN → Planner triage (step 6.1); EXTERNAL → STEP_06.
   4. **Session died without a Report / tool unavailable / verdict `stale` or
-     `missing_first_beat` confirmed** → infra-retry: `infra_retries` < 2 →
-     record `pending-restart.json` (if not already), restart the session,
-     status RUNNING, iteration unchanged, INFRA_RETRY event; cap exhausted →
-     task BLOCKED, category EXTERNAL → STEP_06. A watchdog exit-2 report
-     (`agent-contracts.md`, section 12) enters the same route: it is a
-     wake-up, not a decision — the watchdog itself never decides.
+     `missing_first_beat` confirmed** → `retry-check --plan <plan-id> --task <ID>` decides:
+     allowed → record `pending-restart.json` (if not already), restart the session and
+     apply `transition --plan <plan-id> --task <ID> --to RUNNING --clause infra_retry
+     --evidence <SESSION_INTERRUPTED event:<id>>` (event INFRA_RETRY, iteration unchanged,
+     `session` +1, cap from
+     `budget.max_infra_retries`); cap exhausted → record an EXTERNAL blocker and apply
+     `transition --plan <plan-id> --task <ID> --to BLOCKED --clause infra_exhausted
+     --evidence ...` → STEP_06. A
+     watchdog exit-2 report (`agent-contracts.md`, section 12) enters the same route: it
+     is a wake-up, not a decision — the watchdog itself never decides.
 - Transitions: after handling all available reports and liveness verdicts → STEP_01.
 
 ### STEP_03 — Task review
 
 - Actor: Reviewer (independent session)
 - Input: `task.md`, the attempt's commits, the Coder's Report section
-- Transitions by verdict (`agent-contracts.md`, section 5):
-  - `pass` → task INTEGRATION → STEP_05
-  - `rework` → guard `iteration < max`; at `iteration` = 5 or 10 a Strategy Reset first:
-     Planner, `reset-rN.md`, include it in the next attempt's context; → REWORK →
-     STEP_04; guard not satisfied → BLOCKED → STEP_06
-  - `blocked` → category PLAN/EXTERNAL → STEP_06
+- Transitions by verdict (`agent-contracts.md`, section 5), applied by
+  `dev-loop-op.mjs transition` with the reviewer file as evidence:
+  - `pass` → `transition --plan <plan-id> --task <ID> --to INTEGRATION --clause
+    review_pass --evidence tasks/<ID>/reviewer-rN.md` → STEP_05
+  - `rework` → guard `iteration < max`; at `iteration` = 5 or 10 a Strategy Reset first
+    (record `resets[]` before the transition): `transition --plan <plan-id> --task <ID>
+    --to REWORK --clause review_rework --evidence tasks/<ID>/reviewer-rN.md`; → STEP_04;
+    guard not satisfied → `transition --plan <plan-id> --task <ID> --to BLOCKED
+    --clause iteration_limit --evidence ...` → STEP_06
+  - `blocked` → record the blocker, then `transition --plan <plan-id> --task <ID>
+    --to BLOCKED --clause review_blocked --evidence ...`; category PLAN/EXTERNAL → STEP_06
 
 ### STEP_04 — REWORK: a new attempt
 
 - Actor: Orchestrator (Planner — on triage and Reset)
-- Actions: a new task branch from the HEAD of the working branch; REWORK → RUNNING
-  (`iteration` +1, `infra_retries` = 0); a new Coder session with the replay context:
-  `task.md`, remarks, `reset-rN.md` if present.
+- Actions: a new task branch from the HEAD of the working branch; apply
+  `transition --plan <plan-id> --task <ID> --to RUNNING --clause default --branch
+  <exec/<id>-rN+1> --worktree <path>`
+  (`iteration` +1, `session` = 1, `infra_retries` = 0); a new Coder session with the
+  replay context: `task.md`, remarks, `reset-rN.md` if present.
 - Transition: → STEP_02.
 
 ### STEP_05 — Integration
@@ -177,13 +200,20 @@ The dispatch loop is explicit: STEP_01 → STEP_02 repeat until an exit conditio
   2. Conflict → Integration Agent in a separate session: `resolved` → repeat the merge,
      to step 3; `unresolved` (PLAN) → task BLOCKED → STEP_06.
   3. Tests of the affected scope on the staged state.
-  4. Red → staged reset; Planner triage: the task's scope → INTEGRATION → REWORK
-     (STEP_04); PLAN outside authority or iteration limit → BLOCKED (STEP_06).
-  5. Green → INTEGRATED.
+  4. Red → staged reset; Planner triage: the task's scope → `transition --plan <plan-id>
+     --task <ID> --to REWORK --clause tests_red --evidence <integration.md>` (STEP_04);
+     PLAN outside authority or iteration limit → record the blocker and `transition
+     --plan <plan-id> --task <ID> --to BLOCKED` (STEP_06).
+  5. Green → `transition --plan <plan-id> --task <ID> --to INTEGRATED --clause
+     staged_green --evidence <integration.md>`.
   6. Integration review (narrow scope, separate Reviewer session): `pass` → commit
-     `[<task-id>] <title>`, DONE, remove the worktree and the task branch by the guard script (`worktree-remove`, `branch-delete`), GIT_OP events
-     with `verdict_ref: tasks/<ID>/reviewer-rN.md` → STEP_01; `fail` → staged reset;
-     Planner triage → REWORK (STEP_04) or BLOCKED (STEP_06).
+     `[<task-id>] <title>`, `transition --plan <plan-id> --task <ID> --to DONE --clause
+     integration_pass --evidence <reviewer-rN.md|GIT_OP event:<id>>`, remove the worktree
+     and the task branch by the
+     guard script (`worktree-remove`, `branch-delete`), GIT_OP events with
+     `verdict_ref: tasks/<ID>/reviewer-rN.md` → STEP_01; `fail` → staged reset;
+     Planner triage → `transition --plan <plan-id> --task <ID> --to REWORK --clause
+     integration_fail` (STEP_04) or BLOCKED (STEP_06).
 - Check: the working branch after step 6 contains only verified commits.
 
 ### STEP_06 — Blocker routing
@@ -206,10 +236,14 @@ The dispatch loop is explicit: STEP_01 → STEP_02 repeat until an exit conditio
 
 - Actor: Orchestrator
 - Entry condition: incomplete tasks exist, all are BLOCKED, none are executable.
-- Actions: status BLOCKED, event, LOOP_BLOCKED notification with the list of blockers
-  (Action required). Tasks with status RUNNING are suspended by the cycle-status rules;
-  task statuses are not mutated.
-- Exit: `/dev-loop resume` after blockers are cleared (UNBLOCK events) → STEP_01.
+- Actions: apply `transition --plan <plan-id> --level loop --to BLOCKED --clause no_executable` (guard
+  `no_executable` requires every incomplete task BLOCKED and no RUNNING task; the loop
+  blocker is recorded first and `blocked_from` is written atomically), event,
+  LOOP_BLOCKED notification with the list of blockers (Action required). Tasks with
+  status RUNNING are suspended by the cycle-status rules; task statuses are not mutated.
+- Exit: `/dev-loop resume` after blockers are cleared (UNBLOCK events); `resume-target`
+  resolves the origin and `transition --plan <plan-id> --level loop --to RUNNING --clause default`
+  applies the return → STEP_01.
 
 ### STEP_08 — GATE
 
@@ -242,17 +276,19 @@ The dispatch loop is explicit: STEP_01 → STEP_02 repeat until an exit conditio
 ### STEP_10 — Follow-up
 
 - Actor: Planner; launch — Orchestrator
-- Guard: `gate_rounds_used < max_gate_rounds`
+- Guard: `gate_rounds_used < max_gate_rounds` (`gate_rounds_lt_max` in code)
 - Actions:
   1. Planner analyzes the BLOCKING remarks of Gate QA and Gate Reviewer: follow-up tasks into
      the plan (vN+1, PLAN_UPDATED, traceability to the original requirements). MINOR/INFO
      do not generate tasks.
-  2. Status GATE → RUNNING; GATE_RESULT notification: remarks, created follow-up
-     tasks.
+  2. Status GATE → RUNNING: `transition --plan <plan-id> --level loop --to RUNNING --clause follow_up
+     --evidence <PLAN_UPDATED event:<id>>`; GATE_RESULT notification: remarks, created
+     follow-up tasks.
   3. Follow-up tasks go through the full cycle STEP_01–STEP_06.
   4. After their DONE → a new full Gate (STEP_08): every round checks the entire
      integrated result.
-- Guard not satisfied → STEP_07 (escalation: rounds exhausted).
+- Guard not satisfied → `transition --plan <plan-id> --level loop --to BLOCKED --clause rounds_exhausted`
+  (STEP_07, escalation: rounds exhausted).
 
 ## Completion Criteria
 
@@ -276,7 +312,7 @@ Completing the last step in order does not mean completion unless all criteria h
 | Error class | Responsible | Actions | Retries | Escalation |
 |---|---|---|---|---|
 | Transition guard not satisfied | Orchestrator | Stop the transition; event with the reason; route by classification | none | by category |
-| Agent session died without a Report | Orchestrator | infra-retry of the same attempt | cap 2 per attempt | BLOCKED, EXTERNAL |
+| Agent session died without a Report | Orchestrator | infra-retry of the same attempt | cap `budget.max_infra_retries` (default 2) per attempt | BLOCKED, EXTERNAL |
 | Coder cannot continue | Coder | Blocker section of the report | — | PLAN → Planner; EXTERNAL → user |
 | Repeated task failures | Planner | Strategy Reset at iterations 5 and 10 | cap `max_iterations_per_task` = 15 | BLOCKED after exhaustion |
 | Git conflict | Integration Agent | Resolution in the task branch | — | unresolved → PLAN |

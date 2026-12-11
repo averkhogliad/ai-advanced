@@ -17,13 +17,21 @@ Otherwise reject. Shared command rules and notification formats — `index.md`.
 1. Consistency check (`../references/state-schema.md`, section 6): discrepancy →
    recovery; not resolvable → stay in the current status, RECOVERY_FAILED notification
    with the list, user decision.
-2. For BLOCKED: no active blockers in state.yaml; removal is recorded by UNBLOCK
-   events; if needed the plan is reassembled by Planner (vN+1). Blockers remain with no
-   executable tasks → reject with the list.
+2. For BLOCKED: run
+   `node <skill-dir>/scripts/dev-loop-op.mjs resume-target --repo <repo> --plan <plan-id>`.
+   The command resolves the target: primary — `blocked_from`; fallback — the last
+   `<STATUS>→BLOCKED` transition in `log.md`; a disagreement between the field and the
+   log is a recovery route (`blocked_from_mismatch`). No active blockers in state.yaml;
+   removal is recorded by UNBLOCK events; if needed the plan is reassembled by Planner
+   (vN+1). The command reports `preconditions_ok:false` with the active blockers;
+   blockers remain with no executable tasks → reject with the list.
 3. Status → the target of the resumed phase (`../references/state-machine.md`,
    section 2): PAUSED — `paused_from` (RUNNING/GATE); BLOCKED — the status of its
    origin: dev-phase BLOCKED → RUNNING, plan-phase BLOCKED → PLANNING or PLANNED
-   (PLANNED result = the cycle is parked). Remove a stale `watchdog.stop` if present
+   (PLANNED result = the cycle is parked). The status change is applied by
+   `dev-loop-op.mjs transition --level loop --to <target>` (the `target_is_paused_from`
+   / `blocked_origin_matches` / `unblock_loop` guards; a BLOCKED exit clears
+   `blocked_from` atomically). Remove a stale `watchdog.stop` if present
    (resume after a forced stop of the previous process), then start the watchdog per
    the Running rules (`state-schema.md`, section 4a; `roles/orchestrator.md`, 5a) —
    only when the target status is RUNNING or GATE; a parked (PLANNED) result starts

@@ -62,7 +62,7 @@ PLAN blockers with a new Approval.
    The provider's artifacts are the source; `plan.md` is the Loop's projection of
    them.
 2. Decompose into atomic tasks: ID, requirement, expected result, acceptance criteria,
-   dependencies, `areas`, complexity estimate, executor specialization. A task is
+   dependencies, `areas`, complexity estimate. A task is
    defined by the observable change it produces, not by the volume of work.
 3. Acceptance criteria cover not only the happy path: error, empty, and boundary
    states, degraded operation, edge cases, and the negative scope — what must not

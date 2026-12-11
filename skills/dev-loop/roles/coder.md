@@ -106,7 +106,7 @@ operation permitted outside the worktree.
 ## Professional basis
 
 Development competence of the task's domain, resolved per the session role-routing
-rule, plus the Domain Profile. The domain comes from the `Executor specialization`
-field of `task.md`. The resolved competence (including its specialization) is
-mandatory before work starts; if it cannot be resolved or loaded — Blocker with
-category EXTERNAL.
+rule, plus the Domain Profile. The session resolves the domain from the task statement
+and its own substance; `task.md` carries no executor-specialization field. The resolved
+competence (including its specialization) is mandatory before work starts; if it cannot
+be resolved or loaded — Blocker with category EXTERNAL.

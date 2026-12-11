@@ -62,6 +62,7 @@ const STATE_DESC = [
   scalar('plan_id'),
   scalar('status'),
   scalar('paused_from'),
+  scalar('blocked_from'),
   scalar('plan_version'),
   scalar('planning_provider'),
   scalar('planning_ref'),
@@ -79,7 +80,7 @@ const STATE_DESC = [
   scalar('updated'),
   map('budget', [
     scalar('max_parallel'), scalar('max_iterations_per_task'), scalar('max_gate_rounds'),
-    scalar('gate_rounds_used'), scalar('heartbeat_timeout_min'),
+    scalar('gate_rounds_used'), scalar('heartbeat_timeout_min'), scalar('max_infra_retries', 2),
   ]),
   items('tasks', TASK_ITEM_DESC),
   items('blockers', BLOCKER_ITEM_DESC),
@@ -214,6 +215,7 @@ function readState(doc) {
     plan_id: scalarOf(get('plan_id'), 'plan_id'),
     status: scalarOf(get('status'), 'status'),
     paused_from: scalarOf(get('paused_from'), 'paused_from'),
+    blocked_from: scalarOf(get('blocked_from'), 'blocked_from'),
     plan_version: scalarOf(get('plan_version'), 'plan_version'),
     planning_provider: scalarOf(get('planning_provider'), 'planning_provider'),
     planning_ref: scalarOf(get('planning_ref'), 'planning_ref'),
@@ -228,13 +230,28 @@ function readState(doc) {
     execution_dir: scalarOf(get('execution_dir'), 'execution_dir'),
     last_applied_event_id: scalarOf(get('last_applied_event_id'), 'last_applied_event_id'),
     updated: scalarOf(get('updated'), 'updated'),
-    budget: mapOf(get('budget'), 'budget', [
-      'max_parallel', 'max_iterations_per_task', 'max_gate_rounds',
-      'gate_rounds_used', 'heartbeat_timeout_min',
-    ]),
+    budget: stateBudget(doc),
     tasks: itemsOf(get('tasks'), 'tasks', TASK_ITEM_DESC),
     blockers: itemsOf(get('blockers'), 'blockers', BLOCKER_ITEM_DESC),
   };
+}
+
+/**
+ * Budget map with the stage-2 additive default: `max_infra_retries` is 2 when
+ * the key is absent from an older cycle file, but an explicit null stays null
+ * (the caller applies the same default for the runtime guard).
+ */
+function stateBudget(doc) {
+  const field = doc.root.entries.get('budget');
+  const budget = mapOf(field, 'budget', [
+    'max_parallel', 'max_iterations_per_task', 'max_gate_rounds',
+    'gate_rounds_used', 'heartbeat_timeout_min', 'max_infra_retries',
+  ]);
+  if (budget.max_infra_retries === null) {
+    const mapNode = field && field.value.type === 'map' ? field.value : null;
+    if (!mapNode || !mapNode.entries.has('max_infra_retries')) budget.max_infra_retries = 2;
+  }
+  return budget;
 }
 
 function readBatch(doc) {
@@ -498,7 +515,19 @@ function formatItemLines(item, itemIndent, fieldIndent, itemDesc, eol) {
 // --- edits ---------------------------------------------------------------------
 
 function applySet(doc, lines, edit, isNull) {
-  const target = resolvePath(doc, parsePath(edit.path), true);
+  let target = resolvePath(doc, parsePath(edit.path), false);
+  if (!target && edit.allowInsert === true && /^[A-Za-z0-9_]+$/.test(edit.path)) {
+    const descriptor = DESCRIPTORS[doc.kind].find((d) => d.key === edit.path && d.type === 'scalar');
+    if (descriptor) {
+      const current = parseDoc(joinLines(lines), doc.kind);
+      const inserted = insertTopLevel(current, descriptor, new Map());
+      const insertedLines = inserted.lines.map((line) => ({ text: line.text, eol: line.eol }));
+      lines.length = 0;
+      lines.push(...insertedLines);
+      return applySet(inserted, lines, edit, isNull);
+    }
+  }
+  target = resolvePath(doc, parsePath(edit.path), true);
   if (!target || target.type !== 'field' || target.field.value.type !== 'scalar') {
     refused('no_target', `set target is not a scalar: ${edit.path}`);
   }

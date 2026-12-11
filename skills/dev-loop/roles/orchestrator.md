@@ -30,8 +30,10 @@ mandatory extent (SKILL.md, section 3, rule 7).
    `../providers/index.md`, rule 3, and fixing it in `state.yaml` at cycle creation;
    an unknown provider id is a rejection, not a fallback choice.
 3. WAL write protocol and state recovery (`../references/state-schema.md`).
-4. Dispatch: slots (`max_parallel`), queue of ready tasks, re-checking conflicts by
-   `areas` before launch, dependencies.
+4. Dispatch: the round is computed by `scripts/dev-loop-op.mjs dispatch-plan` and applied
+   by `dispatch-apply` (promotions `PENDING → READY`, launches `READY → RUNNING`); the
+   slot, `areas`, dependency and branch guards are code. The Orchestrator supplies the
+   launch facts (branch, worktree, evidence) and makes no manual slot/areas calculation.
 5. Starting and stopping agents; managing independent sessions. In `PLANNING` (and in
    the pre-execution verification of a parked `PLANNED` cycle) no agent sessions are
    launched: the Planner duty of the planning stage is an in-session duty
@@ -99,19 +101,13 @@ mandatory extent (SKILL.md, section 3, rule 7).
     completion, and on `/dev-loop status`. If the harness supports a live/interactive display,
     use it; otherwise print a markdown snapshot. The table is a snapshot, not a
     substitute for `log.md`.
-11. Dispatch readiness: the task's domain attribute (`Executor specialization` in
-    `task.md`) is present and valid (backend/frontend); missing or invalid → task
-    BLOCKED, category EXTERNAL, the session is not launched. Resolution of the domain
-    into competence and specialization happens inside the subagent session per the
-    session role-routing rule; a resolution failure there is reported by the subagent as
-    a Blocker with category EXTERNAL.
-  12. Batch lifecycle (`../commands/batch.md`, `../workflows/batch-loop.md`,
-      `../references/batch-schema.md`): queue snapshot into `.execution/batch.yaml`,
-      one item cycle at a time, per-item finalization into the base branch before the
-      next item, event-driven backlog synchronization on item transitions
-      (`batch-schema.md`, section 6), batch events in `loop-log.md`, archive of the
-      completed batch to `.execution/batch-history/`. At most one active batch at a
-      time — the mirror of the cycle invariant.
+11. Batch lifecycle (`../commands/batch.md`, `../workflows/batch-loop.md`,
+    `../references/batch-schema.md`): queue snapshot into `.execution/batch.yaml`,
+    one item cycle at a time, per-item finalization into the base branch before the
+    next item, event-driven backlog synchronization on item transitions
+    (`batch-schema.md`, section 6), batch events in `loop-log.md`, archive of the
+    completed batch to `.execution/batch-history/`. At most one active batch at a
+    time — the mirror of the cycle invariant.
 
 ## Input
 
@@ -132,7 +128,9 @@ The `plan.md` content is authored by Planner (`planner.md`).
 - Mutate only files owned by Orchestrator (`state-schema.md`, section 7) and Git resources
   listed in state.yaml.
 - Reject a transition with an unsatisfied guard; halt the process on invariant
-  violations.
+  violations. A refusal of `dev-loop-op.mjs` or `dev-loop-wal.mjs` (exit 2/3/4 with a
+  machine reason) is a blocker: report it and route it, never bypass it with a direct
+  edit of `state.yaml` or `log.md`.
 
 ## Prohibitions
 

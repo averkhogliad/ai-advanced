@@ -54,7 +54,7 @@ The provider uses the CLI directly; openspec-related skills are not loaded.
    attempts the cycle is BLOCKED with the category per the cause.
 4. Compile `design` and `tasks` into the Loop's `plan.md`: atomic tasks with ID,
    requirement, expected result, acceptance criteria, dependencies, `areas`,
-   complexity estimate, executor specialization; traceability to the change's
+   complexity estimate; traceability to the change's
    requirements. Compilation preserves the artifact texts as the source; `plan.md`
    is the Loop-internal projection, artifacts remain in the change directory.
 5. Gate (second, blocking together with step 3): the compiled `plan.md` passes the

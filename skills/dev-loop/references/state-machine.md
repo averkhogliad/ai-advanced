@@ -54,28 +54,35 @@ only if its origin is `PLANNING`.
 
 ## 2. Cycle transitions
 
-| Transition | Guard |
-|---|---|
-| `INIT → READY` | both Readiness Checks passed; the fact is fixed by the READINESS_PASSED event when the cycle structure is created |
-| `READY → PLANNING` | Approval received, the fact recorded in log |
-| `PLANNING → RUNNING` | Execution Plan created, user informed (PLAN_READY notification); planning artifacts commit (`git-lifecycle.md`, section 7a); `planning_ref` and `plan_base` fixed in state.yaml (`state-schema.md`, section 3) |
-| `PLANNING → PLANNED` | `/dev-loop plan` only: plan created, PLAN_READY sent (`../commands/plan.md`) |
-| `PLANNED → RUNNING` | `/dev-loop exec <plan-id>` continuation branch; no repeated Approval (`commands/index.md`); guards before it: `precondition_cycles` all COMPLETED, `plan_base` verified against the current base (drift → classification per `../commands/exec.md`, continuation branch: meta shift → `PLAN_BASE_SHIFT` re-fix without verification; otherwise → blocking plan verification, `PLAN_BASE_SHIFT` on pass) |
-| `PLANNED → BLOCKED` | provider gate exhausted (2 attempts) or a planning problem requiring a user decision |
-| `PLANNED → CANCELLED` | allowed: `/dev-loop cancel`; no agent sessions, only the cycle structure is removed |
-| `PLANNING → BLOCKED` | Planner found a problem requiring a user decision |
-| `RUNNING → GATE` | all tasks have status DONE |
-| `RUNNING → BLOCKED` | no executable tasks: all incomplete tasks are BLOCKED |
-| `GATE → COMPLETED` | Gate QA and Gate Reviewer: no BLOCKING remarks |
-| `GATE → RUNNING` | follow-up tasks created, `gate_rounds_used < max_gate_rounds` |
-| `GATE → BLOCKED` | rounds exhausted, escalation to the user |
-| `RUNNING/GATE → PAUSED` | `/dev-loop pause` command; pause protocol performed |
-| `PAUSED → RUNNING/GATE` | `/dev-loop resume`, state/log/Git check passed; target status is `paused_from` |
-| `BLOCKED → RUNNING` | `/dev-loop resume` after dev-blockers are cleared; dev-lane BLOCKED returns to RUNNING |
-| `BLOCKED → PLANNING` | `/dev-loop resume`: BLOCKED reached from PLANNING returns to PLANNING (`../commands/plan.md`, step 9) |
-| `BLOCKED → PLANNED` | `/dev-loop resume`: BLOCKED reached from PLANNED returns to PLANNED |
-| any → `CANCELLED` | `/dev-loop cancel` command, cancel protocol performed |
-| `PAUSED → CANCELLED` | allowed: cancel from pause |
+Every transition is executed by `dev-loop-op.mjs transition --level loop`; the command
+evaluates the guard and a refusal (exit 2 with a machine reason) is a blocker, never a
+manual state edit. Kind: `computed` — state/log/index facts; `evidence` — an external
+file or `event:<id>` passed with `--evidence`; `protocol` — a process step fixed by the
+command. A transition into `BLOCKED` writes `blocked_from` = the from-status atomically;
+a transition out of `BLOCKED` clears it.
+
+| Transition | Kind | Guard |
+|---|---|---|
+| `INIT → READY` | protocol (start command, pre-persist) | both Readiness Checks passed; the fact is fixed by the READINESS_PASSED event when the cycle structure is created. INIT is not persisted and this row is executed by the start command, not by `dev-loop-op.mjs transition` |
+| `READY → PLANNING` | computed | Approval received, the fact recorded in log (`approval_recorded`); the planning lane is free (`planning_lane_free`) |
+| `PLANNING → RUNNING` | computed + evidence | Execution Plan created, user informed (PLAN_READY notification); planning artifacts commit (`git-lifecycle.md`, section 7a); `planning_ref` and `plan_base` fixed in state.yaml (`state-schema.md`, section 3: `planning_ref` is null for builtin, non-null for artifact providers) (`plan_fixed`, `dev_lane_free`) |
+| `PLANNING → PLANNED` | evidence | `/dev-loop plan` only: plan created, PLAN_READY sent (`../commands/plan.md`) |
+| `PLANNED → RUNNING` | computed | `/dev-loop exec <plan-id>` continuation branch; no repeated Approval (`commands/index.md`); guards before it: `precondition_cycles` all COMPLETED (`preconditions_completed`), `plan_base` verified against the current base (`plan_base_intact`; drift → classification per `../commands/exec.md`), dev lane free (`dev_lane_free`) |
+| `PLANNED → BLOCKED` | evidence | provider gate exhausted (2 attempts) or a planning problem requiring a user decision |
+| `PLANNED → CANCELLED` | protocol | allowed: `/dev-loop cancel`; no agent sessions, only the cycle structure is removed |
+| `PLANNING → BLOCKED` | evidence | Planner found a problem requiring a user decision |
+| `RUNNING → GATE` | computed | all tasks have status DONE (`tasks_all_done`); GATE_ROUND bumps `gate_rounds_used` |
+| `RUNNING → BLOCKED` | computed | no executable tasks: all incomplete tasks are BLOCKED (`no_executable`) and a loop blocker is recorded (`blocker_recorded`) |
+| `GATE → COMPLETED` | evidence | Gate QA and Gate Reviewer: no BLOCKING remarks |
+| `GATE → RUNNING` | computed + evidence | follow-up tasks created, `gate_rounds_used < max_gate_rounds` (`gate_rounds_lt_max`) |
+| `GATE → BLOCKED` | computed + evidence | rounds exhausted (`gate_rounds_ge_max`), escalation to the user, `blocker_recorded` |
+| `RUNNING/GATE → PAUSED` | protocol | `/dev-loop pause` command; pause protocol performed |
+| `PAUSED → RUNNING/GATE` | computed + evidence | `/dev-loop resume`, state/log/Git check passed; target status is `paused_from` (`target_is_paused_from`) |
+| `BLOCKED → RUNNING` | computed + evidence | `/dev-loop resume` after dev-blockers are cleared (`unblock_loop`, `dev_lane_free`); the dev-lane BLOCKED returns to RUNNING |
+| `BLOCKED → PLANNING` | computed + evidence | `/dev-loop resume`: BLOCKED reached from PLANNING returns to PLANNING (`blocked_origin_matches`, `unblock_loop`; `../commands/plan.md`, step 9) |
+| `BLOCKED → PLANNED` | computed + evidence | `/dev-loop resume`: BLOCKED reached from PLANNED returns to PLANNED (`blocked_origin_matches`, `unblock_loop`) |
+| any → `CANCELLED` | protocol | `/dev-loop cancel` command, cancel protocol performed; terminal statuses are excluded; `paused_from` and `blocked_from` are cleared atomically |
+| `PAUSED → CANCELLED` | protocol | allowed: cancel from pause |
 
 ## 3. Task states
 
@@ -97,32 +104,47 @@ branch yet.
 
 ## 4. Task transitions
 
-| Transition | Guard |
+Every task transition is executed by `dev-loop-op.mjs transition`; the command
+evaluates the guards and checks the evidence reference. Kind is defined as in
+section 2. A BLOCKED row requires the blocker to be recorded in `state.yaml` before
+the transition (`blocker_recorded`); the blocker event and the transition are two
+WAL calls, not one.
+
+| Transition | Kind | Guard |
 |---|---|
-| `PENDING → READY` | all `depends_on` are DONE |
-| `READY → RUNNING` | a free slot; re-check of conflicts by `areas` passed; `iteration` = 1, `infra_retries` = 0 |
-| `RUNNING → REVIEW` | Coder Report: `status: done` |
-| `RUNNING → REWORK` | Coder Report: `status: failed`; guard `iteration < max`, otherwise BLOCKED |
-| `RUNNING → BLOCKED` | Coder Report: `status: blocked` (category PLAN or EXTERNAL) |
-| `RUNNING → RUNNING` | infra-retry: same `iteration`, `infra_retries` +1; cap 2, then BLOCKED with category EXTERNAL |
-| `REVIEW → REWORK` | there are BLOCKING remarks; at `iteration` = 5 or 10 — Strategy Reset first; guard `iteration < max` |
-| `REVIEW → INTEGRATION` | review verdict pass |
-| `REVIEW → BLOCKED` | Reviewer Report: `verdict: blocked`, category PLAN or EXTERNAL |
-| `REWORK → RUNNING` | a new attempt; `iteration` +1, `infra_retries` = 0 |
-| `INTEGRATION → INTEGRATED` | staged squash-merge passed, tests of the affected scope are green |
-| `INTEGRATION → REWORK` | merge passed, tests of the staged state are red; Planner triage determined the scope; `iteration < max` |
-| `INTEGRATION → BLOCKED` | Integration Agent: `unresolved`, category PLAN |
-| `INTEGRATED → DONE` | integration review pass; commit created |
-| `INTEGRATED → REWORK` | integration review fail; Planner triage: the problem is in the task's scope; a new branch from the HEAD of the working branch; `iteration` +1 |
-| `INTEGRATED → BLOCKED` | Planner triage: PLAN outside authority, or `iteration` = max |
-| `BLOCKED → READY` | only a blocker of category EXTERNAL is cleared and `iteration < max`; clearing is recorded in log (event UNBLOCK) |
+| `PENDING → READY` | computed | all `depends_on` are DONE (`deps_done`) |
+| `PENDING → BLOCKED` | evidence | a recorded blocker (PENDING is a BLOCKED source, section 7.1) |
+| `READY → RUNNING` | computed | a free slot (`slot_free`); re-check of conflicts by `areas` passed (`areas_clear`); `branch` matches the task template (`branch_template`); `iteration` = 1 on first entry, preserved on re-entry (§5.1); `session` = 1 on first entry, +1 on re-entry; `infra_retries` = 0 |
+| `READY → BLOCKED` | evidence | pre-launch blocker: worktree-add refusal or another task-level fact; `blocker_recorded` |
+| `RUNNING → REVIEW` | evidence | Coder Report: `status: done` |
+| `RUNNING → REWORK` | computed + evidence | Coder Report: `status: failed`; guard `iteration < max` (`iteration_lt_max`), otherwise BLOCKED; `plan_update` clause for a changed statement (TASK_UPDATED) |
+| `RUNNING → BLOCKED` | evidence | Coder Report: `status: blocked` (category PLAN or EXTERNAL); `blocker_recorded` |
+| `RUNNING → BLOCKED` | computed + evidence | iteration limit (`iteration_ge_max`) or infra-retry exhaustion (`infra_ge_cap`); `blocker_recorded` for the infra-exhaustion clause |
+| `RUNNING → RUNNING` | computed + evidence | infra-retry: same `iteration`, `infra_retries` +1, `session` +1; cap `budget.max_infra_retries` (`infra_lt_cap`), then BLOCKED with category EXTERNAL; event INFRA_RETRY |
+| `REVIEW → REWORK` | computed + evidence | there are BLOCKING remarks; at `iteration` = 5 or 10 — Strategy Reset first (`reset_performed`); guard `iteration < max`; `plan_update` clause for TASK_UPDATED |
+| `REVIEW → INTEGRATION` | evidence | review verdict pass |
+| `REVIEW → BLOCKED` | evidence | Reviewer Report: `verdict: blocked`, category PLAN or EXTERNAL; `blocker_recorded` |
+| `REVIEW → BLOCKED` | computed + evidence | iteration limit (`iteration_ge_max`), the STEP_03 route |
+| `REWORK → RUNNING` | computed | a new attempt; `iteration` +1, `session` = 1, `infra_retries` = 0; `branch_template` |
+| `INTEGRATION → INTEGRATED` | evidence | staged squash-merge passed, tests of the affected scope are green |
+| `INTEGRATION → REWORK` | computed + evidence | merge passed, tests of the staged state are red; Planner triage determined the scope; `iteration < max`; `plan_update` clause for TASK_UPDATED |
+| `INTEGRATION → BLOCKED` | evidence | Integration Agent: `unresolved`, category PLAN; `blocker_recorded` |
+| `INTEGRATED → DONE` | evidence | integration review pass; commit created |
+| `INTEGRATED → REWORK` | evidence | integration review fail; Planner triage: the problem is in the task's scope; a new branch from the HEAD of the working branch; `iteration` +1; `plan_update` clause for TASK_UPDATED |
+| `INTEGRATED → BLOCKED` | evidence | Planner triage: PLAN outside authority (`plan_outside`, `blocker_recorded`), or `iteration` = max (`iteration_limit`) |
+| `BLOCKED → READY` | computed + evidence | only a blocker of category EXTERNAL is cleared and `iteration < max` (`last_blocker_external`, `unblock_recorded`, `iteration_lt_max`); clearing is recorded in log (event UNBLOCK) |
 
 Forbidden transitions: `DONE → BLOCKED`, `DONE →` any working status. DONE is terminal.
 
 Plan vN+1 with a changed task statement (TASK_UPDATED): affected tasks in statuses
 RUNNING/REVIEW/INTEGRATION/INTEGRATED move to REWORK — the agent session is stopped by
-the stop protocol, WIP committed, staged changes reset. DONE is terminal; the rollback of
-completed work goes through a follow-up task (Planner).
+the stop protocol, WIP committed, staged changes reset. These moves are codified as the
+`plan_update` clauses of the transition table (RUNNING/REVIEW/INTEGRATION/INTEGRATED →
+REWORK). DONE is terminal; the rollback of completed work goes through a follow-up task
+(Planner). The explicit forbidden pairs are `DONE → *` (task), `BLOCKED → RUNNING`
+(task; the return is only through READY), and the terminal cycle statuses; every pair
+outside the table is `unknown_transition`, every explicit forbidden pair is
+`forbidden_transition` — both are command refusals (exit 2), not manual edits.
 
 ## 5. Counters
 
@@ -130,7 +152,8 @@ completed work goes through a follow-up task (Planner).
 
 - An iteration = each entry of a task into `RUNNING`.
 - First entry (`READY → RUNNING`) — `iteration` = 1.
-- Each `REWORK → RUNNING` increments.
+- Re-entry of a `READY` task (for example after `BLOCKED → READY`) preserves the
+  current `iteration`; only `REWORK → RUNNING` increments.
 - infra-retry and resume after pause do not change `iteration`.
 
 ### 5.2 `infra_retries`
@@ -155,7 +178,9 @@ completed work goes through a follow-up task (Planner).
   the stop window; the report file still decides.
 - The retry after an interruption is a fresh session (seq + 1) of the same attempt;
   resuming a dead session is prohibited.
-- Cap: 2 per attempt. Exhaustion → task BLOCKED, category EXTERNAL. No iteration is
+- Cap: `budget.max_infra_retries` (default 2; an older file without the key reads as 2).
+  The cap is enforced by the transition guard `infra_lt_cap`; exhaustion → task
+  BLOCKED, category EXTERNAL, through the `infra_exhausted` clause. No iteration is
   spent.
 - Resume after the infrastructure cause is removed does not create a new iteration.
 - Reset to 0 on each entry into RUNNING.
@@ -168,14 +193,19 @@ completed work goes through a follow-up task (Planner).
 
 ### 5.4 `max_iterations_per_task` = 15
 
-Configurable in budget. After 15 iterations the task is BLOCKED.
-Early stop: evident looping is a ground to stop earlier; the decision is recorded by
-Planner via a Strategy Reset report with a verdict of futility.
+Configurable in budget. After 15 iterations the task is BLOCKED through the
+`iteration_limit` clause (guard `iteration_ge_max`). Early stop: evident looping is a
+ground to stop earlier; the decision is recorded by Planner via a Strategy Reset report
+with a verdict of futility.
 
 ## 6. Strategy Reset
 
 - Launch: transition into REWORK at `iteration` = 5 or 10.
 - Performer: Planner. Report: `tasks/<ID>/reset-rN.md` (contract in `agent-contracts.md`).
+- The fact of the Reset is fixed by Orchestrator through
+  `dev-loop-wal.mjs apply-state` (append to `tasks[id=<ID>].resets`); the transition
+  guard `reset_performed` requires that record at iteration 5 or 10 and refuses
+  `REVIEW → REWORK` without it.
 - Input: compressed summaries of attempts, Reviewer remarks, test results, history of
   previous Resets.
 - A Reset without a verifiable difference from previous attempts is prohibited.
@@ -189,13 +219,20 @@ Planner via a Strategy Reset report with a verdict of futility.
 
 - Sources: PENDING / READY / RUNNING / REVIEW / INTEGRATION / INTEGRATED. DONE is
   excluded.
+- Transitions into task BLOCKED caused by a report require `blocker_recorded`: the
+  blocker record is written first with `apply-state --append blockers --event
+  BLOCKER_REPORTED`, then the transition runs; the guard refuses without it. The
+  iteration-limit clauses are computed and carry no blocker requirement (the limit
+  itself is the reason; the task is terminal on PLAN/limit, section 7.3).
 - Causes (closed list): iteration limit; PLAN outside Planner authority; EXTERNAL;
   unresolvable technical blocker.
 - Task-level BLOCKED does not move the cycle to BLOCKED while executable independent
   tasks remain.
 - Dependent tasks stay PENDING.
-- Clearing: EXTERNAL → the task returns (BLOCKED → READY); PLAN or iteration limit →
-  the task is terminal, continuation via a follow-up task (Planner).
+- Clearing: EXTERNAL → the task returns (BLOCKED → READY); the guards
+  `last_blocker_external` and `unblock_recorded` require that the last blocker is
+  EXTERNAL and that an `UNBLOCK` event follows it. PLAN or iteration limit → the task
+  is terminal, continuation via a follow-up task (Planner).
 
 ### 7.2 Loop-level
 
@@ -205,7 +242,12 @@ Planner via a Strategy Reset report with a verdict of futility.
 - Semantics: halted, requires an external decision. It is not PAUSED.
 - Not set artificially when executable work is available.
 - Clearing: `/dev-loop resume` after blockers are cleared; all active blockers in
-  state.yaml must be closed by UNBLOCK events.
+  state.yaml must be closed by UNBLOCK events. The guard `unblock_loop` enforces the
+  empty loop blocker list plus an `UNBLOCK` event; the origin target comes from
+  `blocked_from` (log fallback) and is compared by `blocked_origin_matches`. A legacy
+  BLOCKED state without the `blocked_from` field is read through the last
+  `<STATUS>→BLOCKED` log event (`blocked_from_missing_legacy` is an INFO warning); an
+  explicit field that disagrees with the log is a recovery defect.
 
 ### 7.3 Routing
 
@@ -219,12 +261,17 @@ Planner via a Strategy Reset report with a verdict of futility.
 When plan and implementation problems are found simultaneously, the plan problem is
 resolved first.
 The blocker category is set by the reporter (Coder/Reviewer/Gate QA/Integration Agent);
-Orchestrator executes the routing table and makes no technical decisions.
+Orchestrator executes the routing table and makes no technical decisions. The guard
+`blocker_recorded` accepts the whole closed union `IMPLEMENTATION|REVIEW|PLAN|EXTERNAL`;
+role-specific subsets do not narrow it.
 
 ## 8. Invariants
 
 1. Every transition is accompanied by an event in log.md written through
-   `scripts/dev-loop-wal.mjs` (WAL, see `state-schema.md`, sections 4 and 5).
+   `scripts/dev-loop-op.mjs transition`, which spawns the WAL command
+   (`scripts/dev-loop-wal.mjs`; `state-schema.md`, sections 4 and 5). A transition
+   outside the table or with an unsatisfied guard is refused with exit 2 and a machine
+   reason.
 2. `state.yaml` is mutated only by Orchestrator. Subagents write only their own files in
    `tasks/` and `gate/`.
 3. Orchestrator does not treat `status: failed` as readiness for review.

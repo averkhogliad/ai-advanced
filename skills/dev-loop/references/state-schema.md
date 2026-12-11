@@ -123,6 +123,7 @@ plan_id: <plan-id>
 status: RUNNING            # READY|PLANNING|PLANNED|RUNNING|GATE|PAUSED|BLOCKED|COMPLETED|CANCELLED
                            # INIT exists only inside the start command and is not persisted
 paused_from: null          # RUNNING|GATE|null — status before pause; applies only to PAUSED
+blocked_from: null         # RUNNING|GATE|PLANNING|PLANNED|null — status before BLOCKED; applies only to BLOCKED
 plan_version: 1
 planning_provider: builtin # resolved from dev-loop/config.yaml at cycle creation; immutable in the cycle
 planning_ref: null         # provider's planning-artifact id (e.g. the openspec change id); null for builtin;
@@ -152,6 +153,7 @@ budget:
   max_gate_rounds: 3
   gate_rounds_used: 0
   heartbeat_timeout_min: 7
+  max_infra_retries: 2
 
 tasks:
   - id: T1
@@ -207,6 +209,21 @@ Fill rules:
   classified and resolved by the continuation branch of `commands/exec.md`: a meta
   shift is re-fixed without verification, a substantive shift triggers a blocking
   plan verification with a re-fix on pass. Resolution — the `PLAN_BASE_SHIFT` event.
+- `paused_from` — set on entry to `PAUSED`, cleared on every exit from `PAUSED`
+  (including `CANCELLED`); `null` in every other status.
+- `blocked_from` — the status before the cycle entered `BLOCKED` (one of
+  `RUNNING|GATE|PLANNING|PLANNED`); `null` for every other status. The transition into
+  `BLOCKED` writes it atomically with `status` through `dev-loop-op.mjs transition`;
+  the transition out of `BLOCKED` clears it. An older file **without the field** is
+  legacy: `check` reports `blocked_from_missing_legacy` as an INFO warning, not an
+  inconsistency, and `resume-target` and the lane guards reconstruct the origin from the last
+  `<STATUS>→BLOCKED` event in `log.md`. If the field is **present** (including an
+  explicit `null`) and disagrees with the log or with the status, the result is a
+  recovery defect `blocked_from_mismatch`.
+- `budget.max_infra_retries` — the infra-retry cap per attempt, default 2; an older
+  file without the key reads as 2, and an explicit `null` is tolerated as the same
+  default. The cap is enforced by the transition guard
+  `infra_lt_cap`; exhaustion routes to `BLOCKED`, category `EXTERNAL`.
 - `precondition_cycles` — recorded from the statement at the Readiness Check
   (`../roles/planner.md`, Readiness stage). Missing plan-ids (never planned, CANCELLED)
   are a readiness gap; existing but unexecuted PLANNED plan-ids block only the exec
@@ -447,7 +464,8 @@ Design notes:
 - mtime is the primary liveness signal: a malformed `last_heartbeat` cannot hide a
   hang. The 300 s first-heartbeat window replaces the original 120 s, which produced
   false positives during heavy context loading. A false positive costs one
-  infra-retry; the iteration counter is not spent (cap 2 per attempt).
+  infra-retry; the iteration counter is not spent (cap `budget.max_infra_retries`,
+  default 2, per attempt).
 - Parent liveness is not read from `ppid` (unreliable on Windows); an orphaned ticker
   is bounded by `--max-lifetime-sec` (6 h).
 - A missing, failed or never-started watchdog degrades the cycle to the reactive
@@ -503,8 +521,9 @@ Protocol:
    (`state-machine.md`, section 5.2) — dispatch a fresh session for that
    attempt — then `--op clear --task <id>`. The retry runs BEFORE any other
    answer to the user.
-3. The cap (`infra_retries < 2`) is checked in `state.yaml`; a cap-exhausted
-   task is routed to BLOCKED, category EXTERNAL, and the request is cleared.
+3. The cap (`infra_retries < budget.max_infra_retries`, default 2) is checked in
+   `state.yaml`; a cap-exhausted task is routed to BLOCKED, category EXTERNAL, and the
+   request is cleared.
 
 ## 4c. Command launch marker (`command-launch.marker`)
 
@@ -557,8 +576,9 @@ resend as the continuation branch when a RUNNING cycle exists for the same plan.
 ## 5. Write protocol (WAL)
 
 Every state mutation — strictly by steps, without exceptions. Steps 1–2 and 5–7 are
-executed by the WAL command; steps 3–4 remain with the agent until their stage
-(stage 1 does not validate transitions):
+executed by the WAL command; step 4 is executed by the operation guard
+(`dev-loop-op.mjs transition`) on top of the same WAL command; step 3 remains with the
+agent (`fs-check` and the stage 2/6 checks).
 
 1. Read `state.yaml` and the tail of `log.md` —
    `node <skill-dir>/scripts/dev-loop-wal.mjs check --repo <repo> --plan <plan-id>`.
@@ -569,10 +589,15 @@ executed by the WAL command; steps 3–4 remain with the agent until their stage
 3. Integrity check: no task is in two active statuses; worktrees and branches of active
    tasks exist; git state matches state.yaml. Outside the WAL command: `fs-check` plus
    the stage 2/6 checks; the agent runs it.
-4. Check the transition guard per `state-machine.md`. The decision and the guard table
-   remain with the agent (stage 2); the command writes the event the agent is
-   responsible for. Guard not satisfied — stop, event with the reason, route by the
-   blocker classification.
+4. Check the transition guard per `state-machine.md` and apply the transition with
+   `node <skill-dir>/scripts/dev-loop-op.mjs transition --repo <repo> --plan <plan-id>
+   --to <STATUS> [--task <id>] [--clause <name>] [--evidence <path|event:<id>>]...`.
+   The command evaluates the guards of the table, checks the evidence reference and
+   spawns one `dev-loop-wal.mjs apply-state` for the event and the state edits
+   (steps 5–7 of this protocol). The agent decides the transition and supplies the
+   external facts; a refusal (`guard_failed`, `evidence_missing`, `forbidden_transition`)
+   is a blocker routed by the blocker classification — it is never bypassed with a
+   direct state edit.
 5. Write the event to `log.md`: `event_id` = last parsed log id + 1 (section 4), stamp
    from `utc-now.mjs`, `apply-state` adds the `ops=` suffix.
 6. Write `state.yaml` in full, including `last_applied_event_id` = new id and `updated`
