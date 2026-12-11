@@ -1,6 +1,6 @@
 # План этапа 6 — Git-последовательности (расширение dev-loop-fs.mjs)
 
-- status: draft
+- status: approved (2026-12-11)
 - date: 2026-12-10
 - role: senior-developer, specialization: backend
 - master-план: `docs/plans/dev-loop-scripts-plan.md` (этап 6 в таблице §5; решения Д1–Д4; риски §7)
@@ -880,3 +880,22 @@ SKILL.md §1.1 (зоны не расширяются — git-операции у
 - Smoke: meta-классификация constants-only (без config-ключа); `plan_base`
   invalid → 4; `cycle-remove --allow-empty` → `CYCLE_REMOVED_EMPTY` в loop-log;
   stage 0/1 smoke зелёные; все прежние 11 команд `dev-loop-fs` без изменений.
+
+## 14. Приёмка (2026-12-11)
+
+- Статус: approved. `dev-loop-fs` smoke 185/185; WAL 131/131, journal 106/106,
+  state-io 150/150, op 227/227, note 133/133, report 102/102, report-parse 62/62,
+  watchdog 10/10.
+- Независимое ревью: PASS после двух fix-раундов. Закрыты F1 staging ownership
+  (three-dot expected set от merge-base; foreign staged сохраняется), F2
+  `git_op`-payload на guard/failure, F3 detail, F4 remove→append, F5 failure
+  payloads, F6 platform case-folding, F7 diverged-refs/fixtures.
+- §13 решения применены: meta-пути только константы, `plan_base` 40-hex,
+  `CYCLE_REMOVED_EMPTY`, verdict grep, tree_not_clean, integration review не
+  проверяется.
+- Известные INFO follow-up: `isExecutionPath` case-sensitive на Windows;
+  нет отдельных smoke на reset restore/merge abort/check-ignore/diff failure;
+  fs smoke ~160 s, timeout 420 s; reset дублирует `cmdResetStaged` (I5). Не
+  блокируют этап 7.
+- `dev-loop-report.smoke` обновлён на 185 (regression-обвязка, проверки не
+  ослаблены).

@@ -1130,13 +1130,13 @@ ${eta}`;
       ['lib/state-io.smoke.mjs', 150],
       ['lib/journal.smoke.mjs', 106],
       ['lib/report-parse.smoke.mjs', 62],
-      ['dev-loop-fs.smoke.mjs', 68],
+      ['dev-loop-fs.smoke.mjs', 185],
       ['watchdog.smoke.mjs', 10],
     ];
     let allOk = true;
     for (const [entry, expected] of suites) {
       const res = spawnSync(process.execPath, [path.join(SCRIPT_DIR, entry)], {
-        cwd: REPO_ROOT, encoding: 'utf8', timeout: 240000,
+        cwd: REPO_ROOT, encoding: 'utf8', timeout: 420000,
       });
       const marker = lastLine(res);
       const ok = res.status === 0

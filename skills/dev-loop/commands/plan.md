@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `dev-loop-command-plan`
-- version: 7
+- version: 8
 - owner: Orchestrator
 - scope: behavior of the planning-only command `/dev-loop plan`
 - required: `../references/state-schema.md`, `../references/state-machine.md`, `../providers/index.md`, and the file of the resolved provider in `../providers/`
@@ -43,7 +43,7 @@ a reason; step 2 is not performed.
 | 7 | Resolve the planning provider per `../providers/index.md`, rule 3. Unknown provider id → reject with the reason; the structure is removed by `cycle-remove` | Orchestrator | — |
 | 8 | Execution Plan into `plan.md` by the contract of the resolved provider (`../providers/index.md`); the provider's planning-artifact id is fixed in `state.yaml` as `planning_ref` (`state-schema.md`, section 3); then the plan quality checklist (`../references/agent-contracts.md`, section 13) — blocking. The provider's own gate (for example `openspec validate`) and the checklist are both blocking, neither replaces the other: a failed check → Planner rework within PLANNING; after 2 failed attempts (per gate) → BLOCKED with the category per the cause | Planner (in-session duty — `../SKILL.md`, section 7) | Problem requiring the user → step 9; plan ready → step 10 |
 | 9 | Status BLOCKED, notification with the reason | Orchestrator | User decision → `/dev-loop resume` |
-| 10 | PLAN_READY notification (plan, subtasks, dependencies, parallelization); planning artifacts commit per `git-lifecycle.md` section 7a — a versioned provider artifact is committed onto the base branch before `plan_base` is fixed; fix `plan_base` (the current base-branch HEAD — after section 7a, the artifact commit itself) in `state.yaml`; loop-log `PLAN_READY`; status PLANNED. Stop — the cycle is parked: planning the next task is not blocked | Orchestrator | Continuation — `/dev-loop exec <plan-id>` (continuation branch, `exec.md`) |
+| 10 | PLAN_READY notification (plan, subtasks, dependencies, parallelization); planning artifacts commit per `git-lifecycle.md` section 7a by `plan-artifacts-commit --plan <plan-id> --artifact <repo-relative-path>...` while HEAD is `base_branch` (a versioned provider artifact is committed onto the base branch before `plan_base` is fixed; `committed:false` with `no_artifact_ref` is legal); fix `plan_base` to the current base-branch HEAD after the artifact commit (the full 40-hex `git rev-parse` hash) through `dev-loop-wal.mjs apply-state`; loop-log `PLAN_READY`; status PLANNED. No working branch is created. Stop — the cycle is parked: planning the next task is not blocked | Orchestrator | Continuation — `/dev-loop exec <plan-id>` (continuation branch, `exec.md`) |
 
 ## Out of scope of this command
 

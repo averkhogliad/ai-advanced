@@ -26,60 +26,70 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
+import { NEW_COMMANDS, runNewCommand, removeEmptyCycle } from './lib/git-ops.mjs';
+import {
+  key, isSamePath, isStrictInside, isAncestorOrEqual, realpathPrefix, chunks,
+} from './lib/fs-git.mjs';
+
 const EXIT_OK = 0;
 const EXIT_REFUSED = 2;
 const EXIT_FAILED = 3;
 const MARKER = '.dev-loop-root.json';
 const REGISTRY = '.dev-loop-registry.json';
 const ID_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
-const WIN = process.platform === 'win32';
+const TASK_ID_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 const SKILL_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const USAGE = 'usage: node dev-loop-fs.mjs <root-resolve|cycle-create|cycle-remove|worktree-add|'
-  + 'worktree-remove|worktree-recreate|branch-delete|reset-staged|fs-check|liveness-check|restart-requests> '
-  + '[--repo <path>] [--plan <id>] [--task <id>] [--iteration <n>] [--op list|add|clear] [--reason <text>] '
-  + '[--attempt <n>] [--session <n>] [--dry-run]';
+  + 'worktree-remove|worktree-recreate|branch-delete|reset-staged|fs-check|liveness-check|restart-requests|'
+  + 'branch-create|integration-check|integration-merge|integration-commit|plan-artifacts-commit|'
+  + 'plan-base-check|plan-base-fix|finalize> '
+  + '[--repo <path>] [--plan <id>] [--task <id>] [--iteration <n>] [--op list|add|clear|merge|clear-conflict] '
+  + '[--reason <text>] [--attempt <n>] [--session <n>] [--artifact <path>]... '
+  + '[--strategy squash|merge-no-ff|pr|noop] [--phase stage|reset|abort|commit] '
+  + '[--return-to working|base|current] [--cause meta-shift|verification-pass] [--detail <text>] '
+  + '[--allow-empty] [--dry-run]';
 
 export class Refused extends Error {
-  constructor(reason, detail) {
+  constructor(reason, detail, gitOp = null) {
     super(`${reason}: ${detail}`);
     this.reason = reason;
     this.detail = detail;
+    this.gitOp = gitOp;
   }
 }
 
-export function refuse(reason, detail) {
-  throw new Refused(reason, detail);
+/**
+ * A started stage-6 git operation stopped (exit 3). `extra` is spread into the
+ * one JSON line, so a conflict list or a git_op payload reaches the agent.
+ */
+export class Failed extends Error {
+  constructor(reason, detail, extra = {}) {
+    super(`${reason}: ${detail}`);
+    this.reason = reason;
+    this.detail = detail;
+    this.extra = extra;
+  }
+}
+
+export function refuse(reason, detail, gitOp = null) {
+  throw new Refused(reason, detail, gitOp);
 }
 
 // --- paths ---------------------------------------------------------------------
 
-function withoutTrailingSeparator(p) {
-  return p.length > 1 && p.endsWith(path.sep) && !/^[A-Za-z]:[\\/]$/.test(p) ? p.slice(0, -1) : p;
-}
-
-/** Comparison key: resolved, and case-insensitive on Windows. */
-export function key(p) {
-  const r = path.resolve(p);
-  return WIN ? withoutTrailingSeparator(r).toLowerCase() : withoutTrailingSeparator(r);
-}
-
-export function isSamePath(a, b) {
-  return key(a) === key(b);
-}
-
-/** True when `child` is strictly below `parent`. */
-export function isStrictInside(parent, child) {
-  const pk = key(parent);
-  return key(child).startsWith(pk.endsWith(path.sep) ? pk : pk + path.sep);
-}
-
-export function isAncestorOrEqual(ancestor, p) {
-  return isSamePath(ancestor, p) || isStrictInside(ancestor, p);
-}
+// Path comparison primitives are shared with the stage-6 git layer.
+export { key, isSamePath, isStrictInside, isAncestorOrEqual, realpathPrefix };
 
 export function assertId(value, name) {
   if (typeof value !== 'string' || !ID_RE.test(value)) {
     refuse('bad_id', `${name} must match ${ID_RE.source}`);
+  }
+}
+
+/** Task-id grammar of the stage-6 commands: `T1` is legal, `loop` is not. */
+export function assertTaskId(value) {
+  if (typeof value !== 'string' || !TASK_ID_RE.test(value) || value === 'loop') {
+    refuse('bad_id', `task-id must match ${TASK_ID_RE.source} and must not be "loop"`);
   }
 }
 
@@ -126,24 +136,6 @@ export function assertNoLinksBelow(base, target) {
   }
   if (fs.existsSync(target) && !isSamePath(fs.realpathSync.native(target), target)) {
     refuse('redirected', `real path of ${target} differs from the path itself`);
-  }
-}
-
-/** Real path of `p`, resolving the nearest existing ancestor. */
-export function realpathPrefix(p) {
-  let cur = path.resolve(p);
-  const rest = [];
-  for (;;) {
-    try {
-      const real = fs.realpathSync.native(cur);
-      return rest.length === 0 ? real : path.join(real, ...rest.reverse());
-    } catch (err) {
-      if (err.code !== 'ENOENT') throw err;
-      const parent = path.dirname(cur);
-      if (isSamePath(parent, cur)) throw err;
-      rest.push(path.basename(cur));
-      cur = parent;
-    }
   }
 }
 
@@ -327,12 +319,6 @@ function worktreeBranches(repo) {
   return res.stdout.split(/\r?\n/).filter((l) => l.startsWith('branch refs/heads/')).map((l) => l.slice('branch refs/heads/'.length));
 }
 
-function chunks(list, size) {
-  const out = [];
-  for (let i = 0; i < list.length; i += size) out.push(list.slice(i, i + size));
-  return out;
-}
-
 // --- commands ------------------------------------------------------------------
 
 function cmdRootResolve(a, ctx) {
@@ -384,6 +370,7 @@ function cmdCycleRemove(a, ctx) {
   const dir = executionDir(ctx.repo, a.plan);
   assertNoLinksBelow(ctx.repo, dir);
   if (!fs.existsSync(dir) || !fs.lstatSync(dir).isDirectory()) refuse('missing', `cycle structure not found: ${dir}`);
+  if (a.allowEmpty) return removeEmptyCycle(a, ctx, dir, { refuse, Failed });
   const state = readState(ctx.repo, a.plan);
   if (!['READY', 'PLANNING'].includes(state.status)) {
     refuse('not_removable', `cycle status is ${state.status}; only a READY or PLANNING cycle can be removed`);
@@ -861,15 +848,25 @@ const COMMANDS = {
   'fs-check': { needs: ['plan'], run: cmdFsCheck },
   'liveness-check': { needs: ['plan'], run: cmdLivenessCheck },
   'restart-requests': { needs: ['plan', 'op'], run: cmdRestartRequests },
+  'branch-create': { needs: ['plan'] },
+  'integration-check': { needs: ['plan', 'task'] },
+  'integration-merge': { needs: ['plan', 'task'] },
+  'integration-commit': { needs: ['plan', 'task'] },
+  'plan-artifacts-commit': { needs: ['plan'] },
+  'plan-base-check': { needs: ['plan'] },
+  'plan-base-fix': { needs: ['plan', 'cause'] },
+  finalize: { needs: ['plan', 'strategy'] },
 };
 
 const FLAGS = {
   '--repo': 'repo', '--plan': 'plan', '--task': 'task', '--iteration': 'iteration',
   '--branch': 'branch', '--op': 'op', '--reason': 'reason', '--attempt': 'attempt', '--session': 'session',
+  '--artifact': 'artifact', '--strategy': 'strategy', '--phase': 'phase', '--return-to': 'returnTo',
+  '--cause': 'cause', '--detail': 'detail',
 };
 
 export function parseArgs(argv) {
-  const a = { command: argv[0], repo: process.cwd(), dryRun: false };
+  const a = { command: argv[0], repo: process.cwd(), dryRun: false, allowEmpty: false };
   if (!COMMANDS[a.command]) refuse('unknown_command', USAGE);
   for (let i = 1; i < argv.length; i++) {
     const token = argv[i];
@@ -877,11 +874,36 @@ export function parseArgs(argv) {
       a.dryRun = true;
       continue;
     }
+    if (token === '--allow-empty') {
+      a.allowEmpty = true;
+      continue;
+    }
     const name = FLAGS[token];
     if (!name) refuse('unknown_argument', `${token} is not an accepted argument; filesystem paths are never accepted`);
     const value = argv[++i];
     if (value === undefined || value.startsWith('--')) refuse('missing_value', `missing value for ${token}`);
+    if (name === 'artifact') {
+      if (!a.artifact) a.artifact = [];
+      a.artifact.push(value);
+      continue;
+    }
     a[name] = value;
+  }
+  if (a.allowEmpty && a.command !== 'cycle-remove') {
+    refuse('unknown_argument', '--allow-empty is only valid for cycle-remove');
+  }
+  if (a.artifact !== undefined && a.command !== 'plan-artifacts-commit') {
+    refuse('unknown_argument', '--artifact is only valid for plan-artifacts-commit');
+  }
+  if (a.cause !== undefined && a.command !== 'plan-base-fix') {
+    refuse('unknown_argument', '--cause is only valid for plan-base-fix');
+  }
+  if ((a.strategy !== undefined || a.phase !== undefined || a.returnTo !== undefined)
+    && a.command !== 'finalize') {
+    refuse('unknown_argument', '--strategy/--phase/--return-to are only valid for finalize');
+  }
+  if (a.detail !== undefined && !NEW_COMMANDS.has(a.command) && a.command !== 'plan-base-fix') {
+    refuse('unknown_argument', '--detail is only valid for the stage-6 commands');
   }
   for (const field of COMMANDS[a.command].needs) {
     if (a[field] === undefined) refuse('missing_argument', `${a.command} requires ${field}`);
@@ -892,10 +914,18 @@ export function parseArgs(argv) {
 export function dispatch(argv) {
   const a = parseArgs(argv);
   if (a.plan !== undefined) assertId(a.plan, 'plan-id');
-  if (a.task !== undefined) assertId(a.task, 'task-id');
+  if (a.task !== undefined) {
+    if (NEW_COMMANDS.has(a.command)) assertTaskId(a.task);
+    else assertId(a.task, 'task-id');
+  }
   const repo = git(a.repo, ['rev-parse', '--show-toplevel']);
   if (repo.status !== 0) refuse('not_a_repo', `not a git repository: ${a.repo}`);
   const ctx = protectedContext(fs.realpathSync.native(repo.stdout.trim()));
+  if (NEW_COMMANDS.has(a.command)) {
+    return runNewCommand(a.command, a, ctx, {
+      Refused, Failed, refuse, executionDir, assertNoLinksBelow,
+    });
+  }
   return COMMANDS[a.command].run(a, ctx);
 }
 
@@ -917,9 +947,17 @@ export function run(argv) {
     process.stdout.write(JSON.stringify({ ok: true, ...out }) + '\n');
     return EXIT_OK;
   } catch (err) {
-    const refused = err instanceof Refused;
-    process.stdout.write(JSON.stringify({ ok: false, reason: refused ? err.reason : 'error', detail: String(refused ? err.detail : (err && err.message) || err) }) + '\n');
-    return refused ? EXIT_REFUSED : EXIT_FAILED;
+    if (err instanceof Refused) {
+      const payload = err.gitOp ? { git_op: err.gitOp } : {};
+      process.stdout.write(JSON.stringify({ ok: false, reason: err.reason, detail: err.detail, ...payload }) + '\n');
+      return EXIT_REFUSED;
+    }
+    if (err instanceof Failed) {
+      process.stdout.write(JSON.stringify({ ok: false, reason: err.reason, detail: err.detail, ...err.extra }) + '\n');
+      return EXIT_FAILED;
+    }
+    process.stdout.write(JSON.stringify({ ok: false, reason: 'error', detail: String((err && err.message) || err) }) + '\n');
+    return EXIT_FAILED;
   }
 }
 

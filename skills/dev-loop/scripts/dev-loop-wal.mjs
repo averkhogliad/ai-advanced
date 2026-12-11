@@ -34,7 +34,7 @@ import { fileURLToPath } from 'node:url';
 
 import { ScriptError, KINDS, exitCodeOf } from './lib/errors.mjs';
 import {
-  KIND, parseDoc, readData, editDoc, getPath,
+  KIND, parseDoc, readData, editDoc, getPath, isFullGitHash,
 } from './lib/state-io.mjs';
 import {
   LOG_EVENTS, LOOP_EVENTS, TS_CANONICAL_RE,
@@ -751,6 +751,9 @@ function applyUserOp(doc, op, eventId, ts) {
   }
   if (op.kind === 'set') {
     const value = op.raw === undefined ? op.value : resolveSetValue(doc, op.path, op.raw);
+    if (op.path === 'plan_base' && value !== null && !isFullGitHash(value)) {
+      malformed('bad_value', `plan_base must be a full 40-character git hash: ${String(value)}`);
+    }
     const edit = { op: 'set', path: op.path, value };
     if (op.path === 'blocked_from') edit.allowInsert = true;
     if (op.reason) edit.reason = op.reason;

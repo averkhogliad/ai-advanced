@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `dev-loop-command-exec`
-- version: 9
+- version: 10
 - owner: Orchestrator
 - scope: behavior of the cycle-start command `/dev-loop exec` and of the continuation branch from `PLANNED`
 - required: `../references/state-schema.md`, `../references/state-machine.md`, `../references/git-lifecycle.md`
@@ -34,7 +34,7 @@ step 2 is not performed.
 | 6 | Approval received → event APPROVAL, status PLANNING | Orchestrator | — |
 | 7 | Execution Plan into `plan.md` by the planning provider resolved from `dev-loop/config.yaml` (registry and contracts: `../providers/index.md`; the resolved provider is fixed in `state.yaml` as `planning_provider`); the provider's planning-artifact id is fixed in `state.yaml` as `planning_ref` (`state-schema.md`, section 3); then the plan quality checklist (`../references/agent-contracts.md`, section 13) — blocking together with the provider's own gate | Planner (in-session duty — `../SKILL.md`, section 7) | Problem requiring the user → step 8; plan ready → step 9 |
 | 8 | Status BLOCKED, notification with the reason | Orchestrator | User decision → `/dev-loop resume` |
-| 9 | Create the working branch `exec/<plan-id>`; planning artifacts commit per `git-lifecycle.md` section 7a — a versioned provider artifact is committed onto the base branch before `plan_base` is fixed; fix `plan_base` (the current base-branch HEAD — after section 7a, the artifact commit itself) in `state.yaml`; status RUNNING; PLAN_READY notification (plan, subtasks, dependencies, parallelization, number of coders) | Orchestrator | Then — Workflow `../workflows/dev-loop.md` |
+| 9 | Finalization of planning into RUNNING, in order: 9a `plan-artifacts-commit --plan <plan-id> --artifact <repo-relative-path>...` while HEAD is `base_branch` (versioned provider artifact committed before `plan_base` is fixed; `committed:false` with `no_artifact_ref` is legal, see `git-lifecycle.md` section 7a); 9b `branch-create --plan <plan-id>` — the working branch `exec/<plan-id>` from the base HEAD that includes the artifact commit; 9c fix `plan_base` to that base-branch HEAD (the full 40-hex hash from `git rev-parse`) through `dev-loop-wal.mjs apply-state` (the step's transition/`PLAN_READY` event; a moved base uses `PLAN_BASE_SHIFT`); status RUNNING; PLAN_READY notification (plan, subtasks, dependencies, parallelization, number of coders) | Orchestrator | Then — Workflow `../workflows/dev-loop.md` |
 
 ## Continuation branch (step 1: a named or unambiguous cycle in status PLANNED)
 
@@ -42,33 +42,35 @@ step 2 is not performed.
    (parked). The guards are evaluated by
    `node <skill-dir>/scripts/dev-loop-op.mjs transition --level loop --to RUNNING`
    (`preconditions_completed`, `plan_base_intact`, `dev_lane_free`); the command writes
-   `PLANNED → RUNNING` only when they pass. The plan-base classification below remains
-   the Orchestrator's step; after a meta shift or a passing verification it re-fixes
-   `plan_base` through `apply-state`, and the transition is re-run.
+   `PLANNED → RUNNING` only when they pass. The plan-base classification is
+   read-only: `node <skill-dir>/scripts/dev-loop-fs.mjs plan-base-check --repo <repo>
+   --plan <plan-id>` (constant meta roots: `.execution/`, `dev-loop/`, `openspec/`);
+   after a meta shift or a passing verification it re-fixes `plan_base` through
+   `plan-base-fix` and the transition is re-run.
    - every `precondition_cycles` plan-id is COMPLETED (`state.yaml`,
      `state-schema.md`, section 3);
    - `plan_base` equals the current base-branch HEAD. A moved base is not a defect —
-     the shift is classified by the commits in the range `plan_base..HEAD` of the
-     base branch:
-     - meta shift — every commit in the range touches only meta paths: `.execution/`,
+     the shift is classified by `plan-base-check` from the commits in the range
+     `plan_base..HEAD` of the base branch:
+     - meta shift — every path in the range is under a meta root: `.execution/`,
        `dev-loop/`, and the versioned planning-artifact directories of the providers
-       (`providers/index.md`; openspec — `openspec/`). Source, build, dependency, and
-       test files are outside the range. Orchestrator re-fixes `plan_base` to the
-       current HEAD and records a `PLAN_BASE_SHIFT` event (`state-schema.md`,
-       section 4; cause `meta-shift`; detail: old and new `plan_base`, range); no
-       plan verification runs; the branch continues.
+       (`openspec/`). Source, build, dependency, and test files are outside the range.
+       `plan-base-fix --cause meta-shift` re-fixes `plan_base` to the current HEAD and
+       records a `PLAN_BASE_SHIFT` event (`state-schema.md`, section 4; cause
+       `meta-shift`; detail: old and new `plan_base`, range); no plan verification
+       runs; the branch continues.
      - substantive shift — anything else. Planner verifies the plan against the
        current base (areas, preconditions, task file sets), revision per
        `state-schema.md`, section 2 when material. The verification is blocking: the
-       status stays PLANNED until it passes. On pass — Orchestrator re-fixes
-       `plan_base` to the current HEAD with a `PLAN_BASE_SHIFT` event (cause
-       `verification-pass`), so the guard does not trigger again for the same base
-       on a re-execution of the cycle.
+       status stays PLANNED until it passes. On pass — `plan-base-fix --cause
+       verification-pass [--detail <fact>]` re-fixes `plan_base` to the current HEAD
+       with a `PLAN_BASE_SHIFT` event (cause `verification-pass`), so the guard does
+       not trigger again for the same base on a re-execution of the cycle.
 2. The plan is already approved and present (`plan.md`, PLAN_READY sent); Approval is
    not requested again.
-3. Create the working branch `exec/<plan-id>`; apply
-   `transition --level loop --to RUNNING` (guards re-evaluated); status PLANNED → RUNNING;
-   PLAN_READY is not repeated (informational event only).
+3. Create the working branch `exec/<plan-id>` by `branch-create` (main checkout, from
+   the base HEAD); apply `transition --level loop --to RUNNING` (guards re-evaluated);
+   status PLANNED → RUNNING; PLAN_READY is not repeated (informational event only).
 4. Then — Workflow `../workflows/dev-loop.md`.
 5. On a clean command end (final notification sent) and on every deliberate
    suspension exit (the STEP_02 poll cap; `pending-restart.json` remains the

@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `dev-loop-state-schema`
-- version: 18
+- version: 19
 - owner: Orchestrator
 - scope: storage layout, state.yaml schema, log.md format, write and recovery protocol
 - required: none
@@ -739,7 +739,18 @@ The subject defaults to the plan-id; batch lifecycle events pass the batch id vi
 line; it does not touch `state.yaml` (loop-log is not a recovery source).
 
 Events (closed list): `LOOP_STARTED`, `PLAN_READY`, `LOOP_PAUSED`, `LOOP_RESUMED`,
-`LOOP_BLOCKED`, `LOOP_UNBLOCKED`, `LOOP_COMPLETED`, `LOOP_CANCELLED`, `RECOVERY_FAILED`.
+`LOOP_BLOCKED`, `LOOP_UNBLOCKED`, `LOOP_COMPLETED`, `LOOP_CANCELLED`,
+`RECOVERY_FAILED`, `CYCLE_REMOVED_EMPTY`.
+
+`CYCLE_REMOVED_EMPTY` records the tombstone of an empty cycle directory removed by
+`cycle-remove --allow-empty`: the directory `<repo>/.execution/<plan-id>` had no
+`state.yaml`, no `log.md` and no other entries. The event is appended through
+`dev-loop-wal.mjs append --journal loop-log --subject <plan-id> --event
+CYCLE_REMOVED_EMPTY --detail "plan=<plan-id>; removed=(empty); cause=no_state"`. The
+command removes the empty directory first; if the loop-log append then fails it exits 3
+`event_failed` with `removed:true` (the directory is already gone, a retry reports
+`missing`, so no duplicate event is produced). A journaled or state-bearing directory
+is never removed this way; it routes to the full recovery/cancel path.
 
 Batch lifecycle events (closed list, `batch-schema.md`, section 8): `BATCH_STARTED`,
 `ITEM_STARTED`, `ITEM_COMPLETED`, `ITEM_BLOCKED`, `BATCH_BLOCKED`, `BATCH_PAUSED`,

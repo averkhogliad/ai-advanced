@@ -5,7 +5,7 @@
 - id: `dev-loop`
 - name: Dev Loop
 - purpose: managed execution of an approved task statement through specialized agents with verifiable results
-- version: 8
+- version: 9
 - scope: cycle execution from the RUNNING status to a terminal state
 - owner: Orchestrator
 - participants: Orchestrator, Planner, Coder, Reviewer, Integration Agent, Gate QA, Gate Reviewer
@@ -206,32 +206,43 @@ The dispatch loop is explicit: STEP_01 → STEP_02 repeat until an exit conditio
 ### STEP_05 — Integration
 
 - Actor: Orchestrator; Integration Agent on conflict
-- Preconditions, checked before action 1 (`git-lifecycle.md`, section 4); not met →
-  no staging, `GIT_OP` event with the reason, routing by blocker classification:
+- Preconditions, checked read-only by
+  `node <skill-dir>/scripts/dev-loop-fs.mjs integration-check --repo <repo> --plan
+  <plan-id> --task <ID>` (`git-lifecycle.md`, section 4); not met → no staging, the
+  returned `git_op` with the reason is appended as a `GIT_OP` event, routing by
+  blocker classification. The command refuses a wrong checkout, a non-empty staging
+  area, a worktree change outside `.execution/**`, and a missing/non-pass verdict:
   1. Staging is empty and the tree matches the cycle state (no foreign staged changes
      to mix the merge into).
   2. The task's review verdict `verdict: pass` exists on file —
      `tasks/<ID>/reviewer-rN.md`. Staging without it is a process defect; the
      `GIT_OP` of staging and of the commit carries `verdict_ref` to that file.
 - Actions (strictly per `git-lifecycle.md`, section 4):
-  1. Staged squash-merge of the task branch.
-  2. Conflict → Integration Agent in a separate session: `resolved` → repeat the merge,
-     to step 3; `unresolved` (PLAN) → task BLOCKED → STEP_06.
+  1. `integration-merge --plan <plan-id> --task <ID>` — staged squash-merge of the
+     task branch; the returned `git_op` carries `verdict_ref` and `files=N`.
+  2. Conflict → the command exits 3 with `conflicts[]` and a conflict-fact `GIT_OP`;
+     Integration Agent in a separate session: `resolved` → `integration-merge --op
+     clear-conflict` (guarded return of the staged set to HEAD), repeat the merge,
+     to step 3; `unresolved` (PLAN) → task BLOCKED → STEP_06. The script never
+     resolves a conflict.
   3. Tests of the affected scope on the staged state.
-  4. Red → staged reset; Planner triage: the task's scope → `transition --plan <plan-id>
+  4. Red → `reset-staged` (only staged paths, unstaged changes stop it); Planner
+     triage: the task's scope → `transition --plan <plan-id>
      --task <ID> --to REWORK --clause tests_red --evidence <integration.md>` (STEP_04);
      PLAN outside authority or iteration limit → record the blocker and `transition
      --plan <plan-id> --task <ID> --to BLOCKED` (STEP_06).
   5. Green → `transition --plan <plan-id> --task <ID> --to INTEGRATED --clause
      staged_green --evidence <integration.md>`.
-  6. Integration review (narrow scope, separate Reviewer session): `pass` → commit
-     `[<task-id>] <title>`, `transition --plan <plan-id> --task <ID> --to DONE --clause
-     integration_pass --evidence <reviewer-rN.md|GIT_OP event:<id>>`, remove the worktree
-     and the task branch by the
-     guard script (`worktree-remove`, `branch-delete`), GIT_OP events with
-     `verdict_ref: tasks/<ID>/reviewer-rN.md` → STEP_01; `fail` → staged reset;
-     Planner triage → `transition --plan <plan-id> --task <ID> --to REWORK --clause
-     integration_fail` (STEP_04) or BLOCKED (STEP_06).
+  6. Integration review (narrow scope, separate Reviewer session): `pass` →
+     `integration-commit --plan <plan-id> --task <ID>`; the commit subject comes from
+     `integration_subject`, the body is normative (`task`, `attempt`, `plan`,
+     `verdict`), the `GIT_OP` carries `verdict_ref`; `transition --plan <plan-id>
+     --task <ID> --to DONE --clause integration_pass --evidence <reviewer-rN.md|
+     GIT_OP event:<id>>`, remove the worktree and the task branch by the guard script
+     (`worktree-remove`, `branch-delete`; unmerged task branches are kept), GIT_OP
+     events with `verdict_ref: tasks/<ID>/reviewer-rN.md` → STEP_01; `fail` →
+     `reset-staged`; Planner triage → `transition --plan <plan-id> --task <ID> --to
+     REWORK --clause integration_fail` (STEP_04) or BLOCKED (STEP_06).
 - Check: the working branch after step 6 contains only verified commits.
 
 ### STEP_06 — Blocker routing
@@ -290,18 +301,29 @@ The dispatch loop is explicit: STEP_01 → STEP_02 repeat until an exit conditio
 ### STEP_09 — COMPLETED
 
 - Actions: check the Completion Criteria; perform post-cycle finalization
-  (`git-lifecycle.md`, section 8): squash-merge the working branch into
-  `base_branch`, run the full verification suite on the staged state, commit into
-  `base_branch` only on green. On a conflict or red tests finalization is recorded
-  as a failed `GIT_OP`, the staged state is reset, and the escalation is routed as a
+  (`git-lifecycle.md`, section 8) through `dev-loop-fs.mjs finalize`, by phases:
+  - `squash`: `finalize --strategy squash --phase stage` (checkout base, staged
+    squash-merge) → run the full verification suite on the staged state (agent) →
+    green: `finalize --strategy squash --phase commit [--return-to ...]`; red:
+    `finalize --strategy squash --phase reset [--return-to ...]`.
+  - `merge-no-ff`: `--phase stage` → suite → green: `--phase commit`; red:
+    `--phase abort`.
+  - `pr`: one `finalize --strategy pr` call pushes the working branch and returns
+    `next:"create-pr"`; the PR is created by the agent via the platform tooling (the
+    script never creates it).
+  - `noop`: `finalize --strategy noop` as the marker; no git operation; `index.md`
+    records `not merged (noop)`.
+  On a conflict or red tests finalization is recorded as a failed `GIT_OP`, the
+  staged state is reset or the merge is aborted, and the escalation is routed as a
   PLAN/EXTERNAL block outside the cycle; it never rewrites history. Final
   `COMPLETED` notification through
   `dev-loop-report.mjs notify --event COMPLETED --repo <repo> --plan <plan-id>
   --status COMPLETED --line <working branch, task commits, gate round, base-branch result>`
   (working branch, task commits, gate round, and the `base_branch` commit after
   finalization, if performed). Terminal state. Remaining temporary
-  resources: task branches and worktrees of DONE tasks were deleted at STEP_05.6;
-  the working branch and `.execution/` are preserved.
+  resources: task branches and worktrees of DONE tasks were handled at STEP_05.6;
+  unmerged task branches are kept as evidence (the terminal `GIT_OP` carries
+  `task_branches=<list>`); the working branch and `.execution/` are preserved.
 
 ### STEP_10 — Follow-up
 

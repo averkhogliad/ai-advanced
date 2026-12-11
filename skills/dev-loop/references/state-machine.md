@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `dev-loop-state-machine`
-- version: 8
+- version: 9
 - owner: Orchestrator
 - scope: states and transitions of the Dev Loop cycle and tasks; rules for counters and blockers
 - required: none
@@ -98,9 +98,10 @@ a transition out of `BLOCKED` clears it.
 | `DONE` | A commit that passed review in the working branch |
 | `BLOCKED` | Further execution of the task is impossible without an external decision |
 
-`INTEGRATED` semantics: changes are staged (merge --squash), no commit in the working
-branch yet.
-`DONE`: a commit that passed integration review in the working branch.
+`INTEGRATED` semantics: changes are staged by `integration-merge` (`merge --squash`),
+no commit in the working branch yet.
+`DONE`: a commit created by `integration-commit` that passed integration review in the
+working branch.
 
 ## 4. Task transitions
 
@@ -129,7 +130,7 @@ WAL calls, not one.
 | `INTEGRATION → INTEGRATED` | evidence | staged squash-merge passed, tests of the affected scope are green |
 | `INTEGRATION → REWORK` | computed + evidence | merge passed, tests of the staged state are red; Planner triage determined the scope; `iteration < max`; `plan_update` clause for TASK_UPDATED |
 | `INTEGRATION → BLOCKED` | evidence | Integration Agent: `unresolved`, category PLAN; `blocker_recorded` |
-| `INTEGRATED → DONE` | evidence | integration review pass; commit created |
+| `INTEGRATED → DONE` | evidence | integration review pass; commit created by `integration-commit` (`GIT_OP` event id — the canonical evidence of the transition) |
 | `INTEGRATED → REWORK` | evidence | integration review fail; Planner triage: the problem is in the task's scope; a new branch from the HEAD of the working branch; `iteration` +1; `plan_update` clause for TASK_UPDATED |
 | `INTEGRATED → BLOCKED` | evidence | Planner triage: PLAN outside authority (`plan_outside`, `blocker_recorded`), or `iteration` = max (`iteration_limit`) |
 | `BLOCKED → READY` | computed + evidence | only a blocker of category EXTERNAL is cleared and `iteration < max` (`last_blocker_external`, `unblock_recorded`, `iteration_lt_max`); clearing is recorded in log (event UNBLOCK) |

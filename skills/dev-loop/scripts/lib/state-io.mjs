@@ -30,6 +30,13 @@ function refused(reason, detail) {
   throw new ScriptError(KINDS.REFUSED, reason, detail);
 }
 
+/** Full git object hash: 40 lowercase hex characters (stage-6 section 13.2). */
+export const FULL_GIT_HASH_RE = /^[0-9a-f]{40}$/;
+
+export function isFullGitHash(value) {
+  return typeof value === 'string' && FULL_GIT_HASH_RE.test(value);
+}
+
 function isPlainObject(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
