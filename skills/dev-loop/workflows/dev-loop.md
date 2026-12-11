@@ -136,6 +136,11 @@ The dispatch loop is explicit: STEP_01 → STEP_02 repeat until an exit conditio
      re-enters at Preconditions, step 0, and applies the pending restart.
 - Classification and handling of a finished session (the transition is applied by
   `dev-loop-op.mjs transition`; the evidence is the attempt's report file):
+  Before classifying a Coder Report, run `node scripts/dev-loop-op.mjs report-check
+  --repo <repo> --plan <plan-id> --role coder --task <ID> --iteration <N>`. Items 1-3
+  apply only at `valid:true`; `valid:false` or `present:false` is recorded as not
+  verified and routed as a blocker per `agent-contracts.md`, section 1, rule 10
+  (`recovery`).
   1. **Coder `done`** → `transition --plan <plan-id> --task <ID> --to REVIEW --clause
      coder_done --evidence <coder-rN.md>`; launch a Reviewer session → STEP_03.
   2. **Coder `failed`** → `transition --plan <plan-id> --task <ID> --to REWORK --clause
@@ -163,6 +168,10 @@ The dispatch loop is explicit: STEP_01 → STEP_02 repeat until an exit conditio
 
 - Actor: Reviewer (independent session)
 - Input: `task.md`, the attempt's commits, the Coder's Report section
+- Before using the verdict, run `node scripts/dev-loop-op.mjs report-check --repo <repo>
+  --plan <plan-id> --role reviewer --task <ID> --iteration <N>`; the transitions below
+  apply only at `valid:true`; `valid:false` or `present:false` goes through the rule 10
+  blocker route (`agent-contracts.md`, section 1).
 - Transitions by verdict (`agent-contracts.md`, section 5), applied by
   `dev-loop-op.mjs transition` with the reviewer file as evidence:
   - `pass` → `transition --plan <plan-id> --task <ID> --to INTEGRATION --clause
@@ -256,6 +265,11 @@ The dispatch loop is explicit: STEP_01 → STEP_02 repeat until an exit conditio
   3. Failure of one Gate session → infra-retry of that session per STEP_02.4; the other
      is not restarted.
   4. Wait for both verdicts.
+  5. Before comparing verdicts, check both files: `node scripts/dev-loop-op.mjs
+     report-check --repo <repo> --plan <plan-id> --role qa --iteration <N>` and
+     `... --role gate-reviewer --iteration <N>`. `both pass` applies only when both are
+     `valid:true`; `valid:false` or `present:false` goes through the rule 10 blocker
+     route (`agent-contracts.md`, section 1) without a verdict comparison.
 - Transitions:
   - both `pass` → STEP_09
   - any `fail` (BLOCKING present) → STEP_10

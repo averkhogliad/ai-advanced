@@ -98,7 +98,15 @@ mandatory extent (SKILL.md, section 3, rule 7).
 7. Collecting reports, routing blockers by the table (`state-machine.md`, section 7.3).
 8. Checking reports for presence and consistency of mandatory fields
    (`../references/agent-contracts.md`, section 1); technical validity of evidence is
-   not assessed.
+   not assessed. The structural verdict comes from `node <skill-dir>/scripts/dev-loop-op.mjs
+   report-check --repo <repo> --plan <plan-id>
+   --role coder|reviewer|qa|gate-reviewer|integration|reset [--task <ID>]
+   [--iteration <N>]` (role matrix: coder/reviewer/reset — task and iteration;
+   qa/gate-reviewer — iteration only; integration — task only). The command is
+   read-only, prints one JSON line and does not read `state.yaml`; consume `valid`,
+   `missing[]`, `invalid_values[]`, `consistency[]`, `not_verified[]`, `blockers[]` and
+   `recovery`. `valid:false`/`present:false` → recorded not verified and blocker route
+   per `../references/agent-contracts.md`, section 1, rule 10; `blockers[]` → STEP_06/WAL.
 9. User notifications per the format in `../commands/index.md`: lifecycle events, plus
    per-task `TASK_STARTED` (task id, competence/domain, attempt, session) and
    `ATTEMPT_COMPLETE` (task id, role, outcome `done|failed|blocked`, a brief of what was

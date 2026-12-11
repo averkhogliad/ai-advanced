@@ -27,7 +27,9 @@ mandatory loading follows `../SKILL.md`, section 4.
    `buildExitCode` — the actual exit code, and the command that was run. If a build or
    tests were not run, this is stated explicitly: absence of evidence never means
    success. A `done`/`pass` claim without evidence is invalid: the item is recorded as
-   not verified, with the reason. Fabricating evidence is prohibited.
+   not verified, with the reason. Co-presence of `buildExitCode`/`buildEvidence` and
+   the not-verified record for a success claim are computed by `report-check` (rule 10);
+   absence of evidence never means success. Fabricating evidence is prohibited.
 6. All problems, constraints, and unmet items are listed explicitly. A partial result is
    not presented as complete.
 7. A field cannot be filled — state the reason and apply the escalation route (Blocker
@@ -37,8 +39,18 @@ mandatory loading follows `../SKILL.md`, section 4.
    (`state-machine.md`, section 7.3).
 10. Orchestrator checks presence and consistency of the mandatory fields, including the
     status/verdict against `state.yaml`; it does not assess the technical validity of the
-    evidence. A missing mandatory field is recorded as not verified and routed as a
-    blocker.
+    evidence. The structural part — required fields and sections, enum values, Blocker
+    structure, rule-5 marker co-presence, and contradictions determinable inside the
+    report (field vs file name, task vs `--task`) — is computed by
+    `node <skill-dir>/scripts/dev-loop-op.mjs report-check --repo <repo> --plan <plan-id>
+    --role coder|reviewer|qa|gate-reviewer|integration|reset [--task <ID>]
+    [--iteration <N>]`. The command is read-only, prints one JSON line and does not read
+    `state.yaml`; the Orchestrator consumes `valid`, `missing[]`, `invalid_values[]`,
+    `consistency[]`, `not_verified[]`, `blockers[]` and `recovery`, and keeps the
+    `state.yaml` comparison. `valid:false` or `present:false` is recorded as not verified
+    and routed as a blocker per `recovery` (`infra_retry` with the default cap 2, or
+    `user_action` with a runbook). A missing mandatory field is recorded as not verified
+    and routed as a blocker.
 
 ## 2. Severity scale
 
@@ -234,8 +246,10 @@ run results carry evidence (section 1); `fail` = there are BLOCKING remarks.
 
 ## 7. Gate Reviewer Report
 
-File `gate/reviewer-rN.md`. Template as in the Reviewer Report (section 5):
-`verdict: pass | fail`, "Checked" and "Remarks" sections.
+File `gate/reviewer-rN.md`. Template as in the Reviewer Report (section 5) with the
+explicit fields of this contract: `verdict: pass | fail` is mandatory; `Checked` and
+`Remarks` are mandatory sections; `task` and `attempt` are N/A for the Gate and are
+optional — when present they are parsed but not validated as mandatory fields.
 
 Scope: integration changes, architectural integrity, areas not covered by individual
 task reviews, overall test-coverage quality. Does not fully repeat the per-task reviews.

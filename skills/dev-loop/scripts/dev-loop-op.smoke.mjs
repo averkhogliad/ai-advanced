@@ -16,6 +16,7 @@ import { fileURLToPath } from 'node:url';
 import {
   check, finish, tmpFixture, cli,
 } from './lib/smoke-harness.mjs';
+import { exitCodeOf, KINDS } from './lib/errors.mjs';
 import {
   TASK_ROWS, LOOP_ROWS, TASK_STATUSES, LOOP_STATUSES, forbiddenPair,
 } from './lib/transitions.mjs';
@@ -1413,6 +1414,311 @@ tmpFixture('dev-loop-op-smoke-', (root) => {
     check('15. forbidden pairs are explicit (DONE→*, BLOCKED→RUNNING task, PLANNED→PAUSED)',
       forbiddenPair('task', 'DONE', 'READY') && forbiddenPair('task', 'BLOCKED', 'RUNNING')
       && forbiddenPair('loop', 'PLANNED', 'PAUSED') && forbiddenPair('loop', 'COMPLETED', 'RUNNING'));
+  }
+
+  // === Stage 4: report-check (B1-B8 and 10.7) =================================
+  {
+    const EVIDENCE = 'npm test; buildExitCode: 0; buildEvidence: 12 tests completed, 0 failed';
+
+    function s4Coder(over = {}) {
+      const o = {
+        status:'done', attempt:'r1',
+        tests:`- Tests: ${EVIDENCE}`,
+        checks:'- Checks: lint; buildExitCode: 0; buildEvidence: BUILD SUCCESSFUL',
+        blocker:null,
+        ...over,
+      };
+      const lines = ['# T1 coder r1', '', '## Report', `status: ${o.status}`, `attempt: ${o.attempt}`, ''];
+      lines.push('### What was implemented', 'Implemented.', '');
+      lines.push('### Verified');
+      if (o.tests !== null) lines.push(o.tests);
+      if (o.checks !== null) lines.push(o.checks);
+      lines.push('');
+      lines.push('### Changes', '- Files: a.js', '');
+      lines.push('### Deviations from task.md', 'N/A', '');
+      lines.push('### Risks and assumptions', 'N/A', '');
+      if (o.blocker !== null) lines.push('### Blocker', o.blocker, '');
+      return lines.join('\n') + '\n';
+    }
+
+    function s4Reviewer(over = {}) {
+      const o = {
+        heading:'## Report', verdict:'pass', task:'T1', attempt:'r1', blocker:null, ...over,
+      };
+      const lines = [o.heading];
+      if (o.verdict !== null) lines.push(`verdict: ${o.verdict}`);
+      if (o.task !== null) lines.push(`task: ${o.task}`);
+      if (o.attempt !== null) lines.push(`attempt: ${o.attempt}`);
+      lines.push('', '### Checked', '- Requirements: met', '- Acceptance criteria: met',
+        '- Quality: ok', '- Tests: sufficient', '');
+      lines.push('### Remarks', '| # | Severity | Location | Description |', '|---|---|---|---|', '');
+      if (o.blocker !== null) lines.push('### Blocker', o.blocker, '');
+      return lines.join('\n') + '\n';
+    }
+
+    function s4Qa(over = {}) {
+      const o = {
+        verdict:'pass', gateRound:'1', regressions:`- Regressions: ${EVIDENCE}`, ...over,
+      };
+      const lines = ['## Report'];
+      if (o.verdict !== null) lines.push(`verdict: ${o.verdict}`);
+      if (o.gateRound !== null) lines.push(`gate_round: ${o.gateRound}`);
+      lines.push('', '### Checked', '- Task-statement acceptance criteria: met',
+        '- Usage scenarios: checked', '- Integration behavior: checked');
+      if (o.regressions !== null) lines.push(o.regressions);
+      lines.push('', '### Remarks', '| # | Severity | Area | Description | Reproduction |',
+        '|---|---|---|---|---|', '');
+      return lines.join('\n') + '\n';
+    }
+
+    function s4GateReviewer(over = {}) {
+      const o = {
+        verdict:'pass', task:null, attempt:null, ...over,
+      };
+      const lines = ['## Report'];
+      if (o.verdict !== null) lines.push(`verdict: ${o.verdict}`);
+      if (o.task !== null) lines.push(`task: ${o.task}`);
+      if (o.attempt !== null) lines.push(`attempt: ${o.attempt}`);
+      lines.push('', '### Checked', '- Integration changes: checked', '');
+      lines.push('### Remarks', '| # | Severity | Location | Description |', '|---|---|---|---|', '');
+      return lines.join('\n') + '\n';
+    }
+
+    function s4Integration(over = {}) {
+      const o = { status:'resolved', task:'T1', resolution:true, blocker:null, ...over };
+      const lines = ['## Report', `status: ${o.status}`, `task: ${o.task}`, ''];
+      lines.push('### Conflict', '- Description: overlapping edits', '');
+      if (o.resolution) lines.push('### Resolution', '- Decision: keep both', '');
+      lines.push('### Verified', `- Tests: ${EVIDENCE}`, '');
+      if (o.blocker !== null) lines.push('### Blocker', o.blocker, '');
+      return lines.join('\n') + '\n';
+    }
+
+    function s4Reset(over = {}) {
+      const o = {
+        task:'T1', iteration:'1', resetNumber:'1',
+        change:'decomposition (split T1)', within:'yes', requiresChange:'no', ...over,
+      };
+      const lines = ['## Report', `task: ${o.task}`, `iteration: ${o.iteration}`,
+        `reset_number: ${o.resetNumber}`, ''];
+      lines.push('### Analysis of failures', '- r1: tests red', '');
+      lines.push('### New approach', `- Change: ${o.change}`, '- Rationale: previous approach is stuck', '');
+      lines.push('### Authority', `- Within Planner authority: ${o.within}`,
+        `- Requires a task-statement change: ${o.requiresChange}`, '');
+      return lines.join('\n') + '\n';
+    }
+
+    function writeReport(repo, rel, text) {
+      const file = path.join(repo, ...rel.split('/'));
+      fs.mkdirSync(path.dirname(file), { recursive:true });
+      fs.writeFileSync(file, text);
+    }
+
+    function snapshotTree(root) {
+      const entries = [];
+      const walk = (dir, rel) => {
+        for (const item of fs.readdirSync(dir, { withFileTypes:true })) {
+          const full = path.join(dir, item.name);
+          const itemRel = rel === '' ? item.name : `${rel}/${item.name}`;
+          const stat = fs.statSync(full);
+          if (item.isDirectory()) {
+            entries.push(`${itemRel}|dir|${stat.mtimeMs}`);
+            walk(full, itemRel);
+          } else {
+            entries.push(`${itemRel}|file|${stat.size}|${stat.mtimeMs}|${fs.readFileSync(full).toString('hex')}`);
+          }
+        }
+      };
+      walk(root, '');
+      return entries.sort();
+    }
+
+    function oneJsonLine(result) {
+      const lines = result.stdout.trim().split(/\r?\n/).filter(Boolean);
+      return lines.length === 1 && result.json !== null;
+    }
+
+    const reportRepo = makeRepo(root, 'stage4-reports');
+    const reportFiles = {
+      coder:'.execution/p1/tasks/T1/coder-r1.md',
+      reviewer:'.execution/p1/tasks/T1/reviewer-r1.md',
+      qa:'.execution/p1/gate/qa-r1.md',
+      'gate-reviewer':'.execution/p1/gate/reviewer-r1.md',
+      integration:'.execution/p1/tasks/T1/integration.md',
+      reset:'.execution/p1/tasks/T1/reset-r1.md',
+    };
+    writeReport(reportRepo, reportFiles.coder, s4Coder());
+    writeReport(reportRepo, reportFiles.reviewer, s4Reviewer());
+    writeReport(reportRepo, reportFiles.qa, s4Qa());
+    writeReport(reportRepo, reportFiles['gate-reviewer'], s4GateReviewer());
+    writeReport(reportRepo, reportFiles.integration, s4Integration() + s4Integration());
+    writeReport(reportRepo, reportFiles.reset, s4Reset());
+
+    const reportArgs = {
+      coder:['report-check', '--plan', 'p1', '--role', 'coder', '--task', 'T1', '--iteration', '1'],
+      reviewer:['report-check', '--plan', 'p1', '--role', 'reviewer', '--task', 'T1', '--iteration', '1'],
+      qa:['report-check', '--plan', 'p1', '--role', 'qa', '--iteration', '1'],
+      'gate-reviewer':['report-check', '--plan', 'p1', '--role', 'gate-reviewer', '--iteration', '1'],
+      integration:['report-check', '--plan', 'p1', '--role', 'integration', '--task', 'T1'],
+      reset:['report-check', '--plan', 'p1', '--role', 'reset', '--task', 'T1', '--iteration', '1'],
+    };
+
+    // B1: happy path for every role.
+    const reportResults = {};
+    for (const role of ['coder', 'reviewer', 'qa', 'gate-reviewer', 'integration', 'reset']) {
+      const result = run(reportRepo, reportArgs[role]);
+      reportResults[role] = result;
+      check(`B1 report-check ${role}: exit 0, valid, canonical file`,
+        result.code === 0 && result.json?.valid === true && result.json?.present === true
+        && result.json?.file === reportFiles[role],
+        JSON.stringify(result.json));
+    }
+
+    // B2: absent file.
+    const absentRepo = makeRepo(root, 'stage4-absent');
+    const absent = run(absentRepo, reportArgs.coder);
+    check('B2 absent report: exit 0, present:false, missing kind file',
+      absent.code === 0 && absent.json?.present === false && absent.json?.valid === false
+      && absent.json?.missing?.some((entry) => entry.kind === 'file'),
+      JSON.stringify(absent.json));
+
+    // B3: a directory instead of a report file.
+    const dirRepo = makeRepo(root, 'stage4-dir');
+    fs.mkdirSync(path.join(dirRepo, ...reportFiles.coder.split('/')), { recursive:true });
+    const dirResult = run(dirRepo, reportArgs.coder);
+    check('B3 report path is a directory: exit 3 read_failed',
+      dirResult.code === 3 && dirResult.json?.ok === false && dirResult.json?.reason === 'read_failed',
+      JSON.stringify(dirResult.json));
+
+    // B4: argument surface.
+    const argCase = (name, args, code, reason) => {
+      const result = run(reportRepo, args);
+      check(`B4 ${name}: exit ${code} ${reason}`,
+        result.code === code && result.json?.reason === reason, JSON.stringify(result.json));
+      return result;
+    };
+    argCase('unknown command', ['report-chek', '--plan', 'p1', '--role', 'coder',
+      '--task', 'T1', '--iteration', '1'], 2, 'unknown_command');
+    argCase('bad role', ['report-check', '--plan', 'p1', '--role', 'watcher',
+      '--task', 'T1', '--iteration', '1'], 2, 'bad_role');
+    argCase('missing role', ['report-check', '--plan', 'p1', '--task', 'T1', '--iteration', '1'],
+      2, 'missing_argument');
+    argCase('coder missing task', ['report-check', '--plan', 'p1', '--role', 'coder',
+      '--iteration', '1'], 2, 'missing_argument');
+    argCase('coder missing iteration', ['report-check', '--plan', 'p1', '--role', 'coder',
+      '--task', 'T1'], 2, 'missing_argument');
+    argCase('qa rejects task', ['report-check', '--plan', 'p1', '--role', 'qa',
+      '--task', 'T1', '--iteration', '1'], 2, 'flag_mismatch');
+    argCase('gate-reviewer rejects task', ['report-check', '--plan', 'p1', '--role', 'gate-reviewer',
+      '--task', 'T1', '--iteration', '1'], 2, 'flag_mismatch');
+    argCase('integration rejects iteration', ['report-check', '--plan', 'p1', '--role', 'integration',
+      '--task', 'T1', '--iteration', '1'], 2, 'flag_mismatch');
+    argCase('--file is rejected', ['report-check', '--plan', 'p1', '--role', 'coder',
+      '--task', 'T1', '--iteration', '1', '--file', 'report.md'], 2, 'unknown_argument');
+    argCase('--path is rejected', ['report-check', '--plan', 'p1', '--role', 'coder',
+      '--task', 'T1', '--iteration', '1', '--path', 'report.md'], 2, 'unknown_argument');
+    argCase('--stem is rejected', ['report-check', '--plan', 'p1', '--role', 'coder',
+      '--task', 'T1', '--iteration', '1', '--stem', 'coder-r1'], 2, 'unknown_argument');
+    argCase('bad plan id', ['report-check', '--plan', 'P1', '--role', 'coder',
+      '--task', 'T1', '--iteration', '1'], 2, 'bad_id');
+    argCase('bad task id', ['report-check', '--plan', 'p1', '--role', 'coder',
+      '--task', 'T.1', '--iteration', '1'], 2, 'bad_id');
+    argCase('bad iteration', ['report-check', '--plan', 'p1', '--role', 'coder',
+      '--task', 'T1', '--iteration', 'abc'], 2, 'bad_iteration');
+    argCase('zero iteration', ['report-check', '--plan', 'p1', '--role', 'coder',
+      '--task', 'T1', '--iteration', '0'], 2, 'bad_iteration');
+    argCase('--dry-run is rejected', ['report-check', '--plan', 'p1', '--role', 'coder',
+      '--task', 'T1', '--iteration', '1', '--dry-run'], 2, 'unknown_argument');
+
+    // B5: tasks/ vs gate/ distribution.
+    check('B5 tasks/ paths for coder, reviewer, reset, integration',
+      [reportResults.coder, reportResults.reviewer, reportResults.reset, reportResults.integration]
+        .every((result) => (result.json?.file ?? '').startsWith('.execution/p1/tasks/T1/')));
+    check('B5 gate/ paths for qa and gate-reviewer',
+      reportResults.qa.json?.file === '.execution/p1/gate/qa-r1.md'
+      && reportResults['gate-reviewer'].json?.file === '.execution/p1/gate/reviewer-r1.md');
+
+    // B6: read-only over the execution directory.
+    const before = snapshotTree(path.join(reportRepo, '.execution'));
+    for (const role of ['coder', 'reviewer', 'qa', 'gate-reviewer', 'integration', 'reset']) {
+      run(reportRepo, reportArgs[role]);
+    }
+    const after = snapshotTree(path.join(reportRepo, '.execution'));
+    check('B6 report-check is read-only: bytes, mtimes and file list unchanged',
+      JSON.stringify(before) === JSON.stringify(after));
+
+    // B7: exactly one JSON line on stdout for 0/2/3.
+    check('B7 one JSON line on success', oneJsonLine(reportResults.coder));
+    check('B7 one JSON line on absent', oneJsonLine(absent));
+    check('B7 one JSON line on fs failure', oneJsonLine(dirResult));
+    check('B7 one JSON line on argument refusal',
+      oneJsonLine(run(reportRepo, ['report-check', '--plan', 'p1', '--role', 'watcher',
+        '--task', 'T1', '--iteration', '1'])));
+
+    // B8: quirks do not block.
+    const quirksRepo = makeRepo(root, 'stage4-quirks');
+    writeReport(quirksRepo, reportFiles.reviewer,
+      s4Reviewer({ heading:'##  Report', verdict:'`pass`' }));
+    const quirks = run(quirksRepo, reportArgs.reviewer);
+    check('B8 backticked enum and double-space heading: valid with quirks',
+      quirks.code === 0 && quirks.json?.valid === true
+      && (quirks.json?.quirks ?? []).length > 0,
+      JSON.stringify(quirks.json));
+
+    // === 10.7. Stage-4 DoD additions =========================================
+    {
+      const recoveryRepo = makeRepo(root, 'stage4-recovery');
+      writeReport(recoveryRepo, reportFiles.coder, s4Coder({ status:'broken' }));
+      const invalid = run(recoveryRepo, reportArgs.coder);
+      check('10.7 invalid report: recovery infra_retry with retries_left 2',
+        invalid.code === 0 && invalid.json?.valid === false
+        && invalid.json?.recovery?.kind === 'infra_retry'
+        && invalid.json?.recovery?.retries_left === 2,
+        JSON.stringify(invalid.json));
+      check('10.7 present:false: recovery user_action with a runbook',
+        absent.json?.recovery?.kind === 'user_action'
+        && typeof absent.json?.recovery?.runbook === 'string'
+        && absent.json.recovery.runbook.length > 0,
+        JSON.stringify(absent.json));
+
+      // Gate Reviewer section 7: verdict + Checked + Remarks; task/attempt optional.
+      writeReport(reportRepo, '.execution/p1/gate/reviewer-r2.md',
+        s4GateReviewer({ task:'T1', attempt:'r1' }));
+      const gate = run(reportRepo, ['report-check', '--plan', 'p1', '--role', 'gate-reviewer',
+        '--iteration', '2']);
+      check('10.7 gate-reviewer section 7: verdict only is enough; task/attempt optional',
+        gate.code === 0 && gate.json?.valid === true
+        && gate.json?.fields?.task === 'T1' && gate.json?.fields?.attempt === 'r1',
+        JSON.stringify(gate.json));
+
+      check('10.7 reset Change annotation is valid at CLI level',
+        reportResults.reset.json?.valid === true,
+        JSON.stringify(reportResults.reset.json));
+
+      // Blocker category union: IMPLEMENTATION is outside the coder template subset
+      // but valid by the union of section 10.
+      writeReport(reportRepo, '.execution/p1/tasks/T1/coder-r3.md',
+        s4Coder({
+          status:'blocked',
+          attempt:'r3',
+          blocker:'category: IMPLEMENTATION\ndescription: local defect\nevidence: line 4',
+        }));
+      const union = run(reportRepo, ['report-check', '--plan', 'p1', '--role', 'coder',
+        '--task', 'T1', '--iteration', '3']);
+      check('10.7 blocker category union: IMPLEMENTATION is valid',
+        union.code === 0 && union.json?.valid === true
+        && union.json?.blockers?.[0]?.category === 'IMPLEMENTATION',
+        JSON.stringify(union.json));
+
+      check('10.7 integration validates all ## Report sections',
+        reportResults.integration.json?.valid === true
+        && reportResults.integration.json?.report_count === 2,
+        JSON.stringify(reportResults.integration.json));
+
+      check('10.7 code 4 is reserved (malformed mapping) and not produced by report-check',
+        exitCodeOf(KINDS.MALFORMED) === 4
+        && [reportResults.coder, absent, dirResult, invalid, union].every((result) => result.code !== 4));
+    }
   }
 
   // === 12.7. DoD additions ====================================================

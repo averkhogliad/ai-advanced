@@ -1,6 +1,6 @@
 # План этапа 4 — Report validation (dev-loop-op.mjs: report-check)
 
-- status: draft
+- status: approved (2026-12-11)
 - date: 2026-12-10
 - role: senior-developer, specialization: backend
 - master-план: `docs/plans/dev-loop-scripts-plan.md` (этап 4 в таблице §5; решения Д1–Д4; сквозные правила §6)
@@ -511,3 +511,76 @@ CLI — через `smoke-harness.cli` (spawn + последняя JSON-стро
    проверка ссылок grep'ом (DoD 7).
 7. **Отчёт и передача на приёмку**: фикстуры, решения ОВ-Г, эскиз совместимости с
    этапом 2 (DoD 9), предложение статуса master §5a.
+
+## 10. Финальные решения open-questions 2026-12-11 (приоритет над §0–§9)
+
+Источник: `docs/plans/dev-loop-scripts-open-questions.md`, решения 5, 15, 16, 17,
+19, 24 и раздел «Правки, которые эти решения вносят в планы/доки». Где §0–§9
+противоречат §10 — действует §10.
+
+### 10.1 `dev-loop-op.mjs` уже существует
+
+- Этап 2 создал `scripts/dev-loop-op.mjs` (transition/dispatch). Этап 4 **расширяет**
+  его: `COMMANDS`/`FLAGS` + `report-check`, не пересоздаёт файл.
+- `lib/report-parse.mjs` — новый lib; CLI остаётся тонким. Если `dev-loop-op.mjs`
+  переходит порог 1000 строк, разрешён additive split в `lib/op-*.mjs` с сохранением
+  публичного CLI.
+
+### 10.2 `recovery` в JSON invalid-отчёта
+
+- `report-check` для `valid:false`/`present:false` добавляет объект
+  `recovery: { kind: "infra_retry" | "user_action", retries_left?: <n>, runbook?: <text> }`.
+- `infra_retry` — cap 2 (default; `report-check` не читает state, поэтому
+  `budget.max_infra_retries` учитывает Orchestrator); `user_action` — runbook-строка
+  для пользователя.
+- `valid:false` — recorded not verified + блокер-маршрут (ОВ-Г1); категория
+  блокера — union §10 (см. 10.4), без новой PROCESS-категории.
+- `present:false` — тоже `recovery: user_action` (runbook: сначала создать отчёт).
+
+### 10.3 Gate Reviewer §7
+
+- Явные поля: `verdict` (pass|fail) — обязателен; `Checked`, `Remarks` — секции;
+  `task`/`attempt` — N/A, опциональны и не валидируются как обязательные.
+- `report-check --role gate-reviewer` принимает минимум §7; лишние поля — quirks.
+
+### 10.4 Blocker category union §10
+
+- Валидация `category` — union `IMPLEMENTATION|REVIEW|PLAN|EXTERNAL`.
+- Ролевые подмножества шаблонов не сужают валидацию; отсутствие/мусор → missing/invalid.
+
+### 10.5 Reset `Change:`
+
+- Значение валидно, если **начинается** с enum-токена
+  `approach|decomposition|executor specialization`; хвост — аннотация,
+  не invalid. Exact-match больше не требуется.
+
+### 10.6 Integration и prose items
+
+- `integration.md` — валидировать **все** `## Report` (OВ-Г8 default), каждый
+  с `report: <1-based index>`.
+- Прозаические label-items (Requirements, Acceptance criteria, Quality и т.п.) —
+  advisory `not_verified[]`; hard только поля/секции/rule-5/enum.
+- Integration review не проверяется (решение 24; риск зафиксирован).
+
+### 10.7 DoD-добавление
+
+- Smoke: `recovery` для invalid/present:false; gate-reviewer §7; Reset `Change:`
+  с аннотацией; union §10; все `## Report` integration; код 4 — резерв.
+- `dev-loop-op.smoke` зелёный после расширения; stage 0–3 smoke зелёные.
+
+## 11. Приёмка (2026-12-11)
+
+- Статус: approved. `report-parse` smoke 62/62; `dev-loop-op` 227/227; регресс
+  note 133/133, WAL 131/131, state-io 150/150, journal 106/106, fs 68/68,
+  watchdog 10/10.
+- Независимое ревью: PASS без BLOCKING/MAJOR. Проверены роли §4–§10, rule-5,
+  Blocker union, Reset-префикс, gate §7, multi-report integration, `recovery`,
+  read-only, коды 0/2/3 (4 — резерв).
+- `report-check` расширяет существующий `dev-loop-op.mjs` (903 строки, split не
+  нужен); `lib/report-parse.mjs` — чистый парсер.
+- Известные MINOR/INFO follow-up: F1 (smoke не перебирает missing/enum для всех
+  ролей), F2 (`integration.fields` — массив per-report, absent `{}`), F3
+  (`buildEvidence` обрезается на `;`), F4 (markdown bold/backtick `N/A`/`Change`
+  дают false invalid), F5 (`buildExitCode` не проверяется как `<int>`), плюс
+  INFO по стилю/шапке smoke/пустым Blocker-записям. F2–F5 желательно закрыть до
+  обкатки на реальных отчётах; не блокируют этап 5.

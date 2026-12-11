@@ -9,7 +9,9 @@
  *   dispatch-plan   — read-only round computation (promotions/slots/areas/route);
  *   dispatch-apply  — apply a dispatch round (promote PENDING->READY, launch READY->RUNNING);
  *   retry-check     — read-only infra-retry decision (budget.max_infra_retries);
- *   resume-target   — read-only resume target (blocked_from primary, log fallback).
+ *   resume-target   — read-only resume target (blocked_from primary, log fallback);
+ *   report-check    — read-only presence/consistency verdict of a role report
+ *                     (stage 4; contract: docs/plans/dev-loop-scripts-stage-4.md).
  *
  * No managed file is written here: every mutation is a spawn of
  * `dev-loop-wal.mjs apply-state` (one WAL transaction of stage 1). The agent
@@ -42,15 +44,18 @@ import {
   computeDispatch, evaluateGuards, iterationFirstOrKeep, iterationNext,
   sessionNext, logBlockedOrigin, resumeTargetFromOrigin, isBlockedOrigin,
 } from './lib/guards.mjs';
+import { REPORT_ROLES, validateReport, absentReport } from './lib/report-parse.mjs';
 
 const ID_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const TASK_ID_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const WAL = path.join(SCRIPT_DIR, 'dev-loop-wal.mjs');
-const USAGE = 'usage: node dev-loop-op.mjs <transition|dispatch-plan|dispatch-apply|retry-check|resume-target> '
+const USAGE = 'usage: node dev-loop-op.mjs '
+  + '<transition|dispatch-plan|dispatch-apply|retry-check|resume-target|report-check> '
   + '[--repo <path>] [--plan <id>] [--to <STATUS>] [--level task|loop] [--task <id>] '
   + '[--clause <name>] [--evidence <path|event:<id>>]... [--branch <name>] [--worktree <path>] '
-  + '[--detail <text>] [--op promote|launch] [--tasks <csv>] [--dry-run]';
+  + '[--detail <text>] [--op promote|launch] [--tasks <csv>] [--dry-run] '
+  + '[--role coder|reviewer|qa|gate-reviewer|integration|reset] [--iteration <n>]';
 
 class OpError extends ScriptError {
   constructor(kind, reason, detail, extra = {}) {
@@ -104,6 +109,7 @@ const FLAGS = {
   ]),
   'retry-check': new Set(['--repo', '--plan', '--task']),
   'resume-target': new Set(['--repo', '--plan']),
+  'report-check': new Set(['--repo', '--plan', '--role', '--task', '--iteration']),
 };
 
 const NAMES = {
@@ -119,6 +125,8 @@ const NAMES = {
   '--detail': 'detail',
   '--op': 'op',
   '--tasks': 'tasks',
+  '--role': 'role',
+  '--iteration': 'iteration',
 };
 
 function parseArgs(argv) {
@@ -764,6 +772,67 @@ function summaryBlocker(blocker) {
   return { id: blocker.id, task: blocker.task, category: blocker.category };
 }
 
+// --- report-check --------------------------------------------------------------
+
+function reportRelativePath(plan, role, task, iteration) {
+  const gate = role === 'qa' || role === 'gate-reviewer';
+  const dir = gate ? 'gate' : `tasks/${task}`;
+  const stem = role === 'gate-reviewer' ? 'reviewer' : role;
+  const name = role === 'integration' ? 'integration.md' : `${stem}-r${iteration}.md`;
+  return `.execution/${plan}/${dir}/${name}`;
+}
+
+function cmdReportCheck(a, { repo }) {
+  assertId(a.plan, 'plan-id');
+  if (a.role === undefined) refused('missing_argument', 'report-check requires --role');
+  if (!REPORT_ROLES.includes(a.role)) {
+    refused('bad_role', `--role must be one of ${REPORT_ROLES.join(', ')}`);
+  }
+  const gateRole = a.role === 'qa' || a.role === 'gate-reviewer';
+  if (gateRole && a.task !== undefined) {
+    refused('flag_mismatch', `--task is not accepted for role ${a.role}`);
+  }
+  if (a.role === 'integration' && a.iteration !== undefined) {
+    refused('flag_mismatch', '--iteration is not accepted for role integration');
+  }
+  if (!gateRole && a.task === undefined) {
+    refused('missing_argument', `report-check --role ${a.role} requires --task`);
+  }
+  if (a.role !== 'integration' && a.iteration === undefined) {
+    refused('missing_argument', `report-check --role ${a.role} requires --iteration`);
+  }
+  if (a.task !== undefined) assertTaskId(a.task);
+  let iteration = null;
+  if (a.iteration !== undefined) {
+    if (!/^[1-9]\d*$/.test(a.iteration)) {
+      refused('bad_iteration', '--iteration must be a positive integer (r<N>)');
+    }
+    iteration = Number(a.iteration);
+    if (!Number.isSafeInteger(iteration)) refused('bad_iteration', '--iteration is out of range');
+  }
+
+  const file = reportRelativePath(a.plan, a.role, a.task, iteration);
+  const target = path.join(repo, ...file.split('/'));
+  let text;
+  try {
+    text = fs.readFileSync(target, 'utf8');
+  } catch (err) {
+    if (err.code === 'ENOENT') {
+      return {
+        command:'report-check', plan:a.plan, role:a.role, file, ...absentReport(),
+      };
+    }
+    failed('read_failed', `${err.code || 'error'}: ${err.message}`);
+  }
+  return {
+    command:'report-check',
+    plan:a.plan,
+    role:a.role,
+    file,
+    ...validateReport({ text, role:a.role, task:a.task ?? null, iteration }),
+  };
+}
+
 // --- dispatch ------------------------------------------------------------------
 
 const COMMANDS = {
@@ -772,6 +841,7 @@ const COMMANDS = {
   'dispatch-apply': cmdDispatchApply,
   'retry-check': cmdRetryCheck,
   'resume-target': cmdResumeTarget,
+  'report-check': cmdReportCheck,
 };
 
 export function dispatch(argv) {
