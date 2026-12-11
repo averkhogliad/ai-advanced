@@ -35,7 +35,11 @@ active batch exists. Shared command rules and notification formats — `index.md
    e.g. `../providers/openspec.md`): keep the change or remove it, the decision is
    recorded in the notification and in `loop-log.md`. Rollback is not performed.
 
-With an active batch: cancel the active item cycle first (steps above), then the
-batch — `batch.yaml` status CANCELLED, `loop-log.md` `BATCH_CANCELLED`, move the file
-to `.execution/batch-history/<batch-id>.yaml`. Items not started stay not started;
-for them the source is left untouched (backlog entries keep their `queued` status).
+With an active batch: cancel the active item cycle first (steps above), then
+`node <skill-dir>/scripts/dev-loop-batch.mjs batch-apply --batch <batch-id> --op cancel`
+(status CANCELLED, `BATCH_CANCELLED` via the WAL); then
+`node <skill-dir>/scripts/dev-loop-batch.mjs archive --batch <batch-id>` (move +
+byte verification to `.execution/batch-history/<batch-id>.yaml`). Create the batch
+stall marker with `dev-loop-note.mjs stop-file --exec-dir <execution_dir> --op create
+--file stall.stop`. Items not started stay not started; for them the source is left
+untouched (backlog entries keep their `queued` status).

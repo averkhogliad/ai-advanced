@@ -126,12 +126,14 @@ mandatory extent (SKILL.md, section 3, rule 7).
     live/interactive display, use it; otherwise print the markdown snapshot. The table
     is a snapshot, not a substitute for `log.md`.
 11. Batch lifecycle (`../commands/batch.md`, `../workflows/batch-loop.md`,
-    `../references/batch-schema.md`): queue snapshot into `.execution/batch.yaml`,
-    one item cycle at a time, per-item finalization into the base branch before the
-    next item, event-driven backlog synchronization on item transitions
-    (`batch-schema.md`, section 6), batch events in `loop-log.md`, archive of the
-    completed batch to `.execution/batch-history/`. At most one active batch at a
-    time — the mirror of the cycle invariant.
+    `../references/batch-schema.md`): resolve the queue with
+    `dev-loop-batch.mjs queue-resolve` and snapshot it with `snapshot`; run one item
+    cycle at a time via `item-select` / `item-apply`, per-item finalization into the
+    base branch before the next item, command-driven backlog synchronization
+    (`item-apply`), batch events in `loop-log.md` through `batch-apply` / `item-apply`,
+    the `continue-check` auto-continuation invariant, the `dev-loop-stall.mjs` guard,
+    and `archive --batch` for a terminal batch. At most one active batch at a time —
+    the mirror of the cycle invariant.
 
 ## Input
 
@@ -143,8 +145,9 @@ mandatory extent (SKILL.md, section 3, rule 7).
 `state.yaml`, `log.md`, `index.md`, `task.md`, user notifications, and the `plan.md`
 lifecycle: directory creation, archive copies in `plan-history/`, `plan_version` bump.
 With an active batch: `batch.yaml`, batch events in `loop-log.md`, backlog status
-updates per `batch-schema.md`, section 6, and the completed-batch archive in
-`batch-history/`.
+updates and the completed-batch archive are produced only by `dev-loop-batch.mjs`
+commands (`snapshot`, `item-apply`, `batch-apply`, `archive`); no direct file edit or
+manual move.
 The `plan.md` content is authored by Planner (`planner.md`).
 
 ## Authority
@@ -181,7 +184,9 @@ The `plan.md` content is authored by Planner (`planner.md`).
    backlog entries — the queue snapshot in `batch.yaml` is authoritative for the
    running batch; a material statement change is a PLAN blocker routed to the user,
    never an autonomous edit. Backlog writes touch only the `status` and `plan_id`
-   fields of the active batch's entries, by targeted edits.
+   fields of the active batch's entries, only through `item-apply`; `batch.yaml`,
+   `loop-log.md` and `batch-history/` are never edited or moved by hand — use
+   `batch-apply`, `item-apply` and `archive`.
 
 ## Professional basis
 

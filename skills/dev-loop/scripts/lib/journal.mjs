@@ -29,6 +29,7 @@ export const LOOP_EVENTS = new Set([
   'CYCLE_REMOVED_EMPTY',
   'BATCH_STARTED', 'ITEM_STARTED', 'ITEM_COMPLETED', 'ITEM_BLOCKED', 'BATCH_BLOCKED',
   'BATCH_PAUSED', 'BATCH_RESUMED', 'BATCH_COMPLETED', 'BATCH_CANCELLED',
+  'BATCH_REFROZEN',
 ]);
 
 /** Canonical write stamp: YYYY-MM-DDTHH:mm:ssZ (state-schema.md section 4). */
@@ -41,6 +42,7 @@ export const TS_READ_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?Z$/;
 // historical, non-defect form (section 5.23).
 const TS_ANY_RE = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?(?:\.(\d+))?(Z|[+-]\d{2}:\d{2})$/;
 const SUBJECT_RE = /^(?:loop|[A-Za-z0-9][A-Za-z0-9_-]{0,63})$/;
+const LOOP_SUBJECT_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 const PLAN_ID_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
 function malformed(reason, detail) {
@@ -219,7 +221,9 @@ export function validateLoopLog(text) {
       if (!LOOP_EVENTS.has(entry.event)) {
         report.flags.push({ line_no: i + 1, reason: 'unknown_event', value: entry.event });
       }
-      if (!PLAN_ID_RE.test(entry.plan_id)) {
+      if (!PLAN_ID_RE.test(entry.plan_id)
+        && !((entry.event.startsWith('BATCH_') || entry.event.startsWith('ITEM_'))
+          && LOOP_SUBJECT_RE.test(entry.plan_id))) {
         report.flags.push({ line_no: i + 1, reason: 'bad_plan_id', value: entry.plan_id });
       }
     }
@@ -318,7 +322,15 @@ export function formatLoopLine(args) {
   if (!assertTimestamp(args.ts).ts_canonical) {
     malformed('bad_timestamp', `a new loop-log stamp must match ${TS_CANONICAL_RE.source}: ${args.ts}`);
   }
-  if (typeof args.plan_id !== 'string' || !PLAN_ID_RE.test(args.plan_id)) {
+  const subjectKind = args.subject_kind === undefined ? 'plan' : args.subject_kind;
+  if (subjectKind !== 'plan' && subjectKind !== 'batch') {
+    malformed('bad_subject_kind', 'subject_kind must be plan or batch');
+  }
+  if (subjectKind === 'batch') {
+    if (typeof args.plan_id !== 'string' || !LOOP_SUBJECT_RE.test(args.plan_id)) {
+      malformed('bad_subject', `a batch subject must match ${LOOP_SUBJECT_RE.source}: ${String(args.plan_id)}`);
+    }
+  } else if (typeof args.plan_id !== 'string' || !PLAN_ID_RE.test(args.plan_id)) {
     malformed('bad_plan_id', `plan_id must match ${PLAN_ID_RE.source}: ${String(args.plan_id)}`);
   }
   if (typeof args.event !== 'string' || !LOOP_EVENTS.has(args.event)) {

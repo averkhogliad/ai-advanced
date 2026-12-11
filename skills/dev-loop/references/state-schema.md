@@ -23,6 +23,7 @@ mandatory loading follows `../SKILL.md`, section 4.
   batch.yaml                   # active batch: queue snapshot and item statuses (batch-schema.md)
   batch-history/
     <batch-id>.yaml            # archived completed batches (read-only)
+  stall.stop                   # Orchestrator: batch stall marker; consumed (deleted) by dev-loop-stall.mjs on read
   <plan-id>/
     plan.md                    # current version of the Execution Plan
     plan-history/
@@ -257,6 +258,7 @@ integration:
   remote: origin           # pr only; the remote for the working-branch push
 batch:
   on_item_failure: continue   # continue | stop; default continue (batch-schema.md, section 5)
+  stall_timeout_min: 10       # batch stall threshold, minutes; default in config.defaults.yaml
 poll_interval_sec: 75       # active-audit cadence of STEP_02, seconds; default in config.defaults.yaml
 max_poll_lifetime_min: 25   # total active-phase poll window, minutes; default in config.defaults.yaml
 git:
@@ -288,6 +290,11 @@ are owned by `config.defaults.yaml`. `scripts/dev-loop-report.mjs` reads exactly
 two keys for the ETA block of `notify --eta` and `exec-rejected`; the per-call flags
 `--poll-sec` / `--poll-cap-min` override them. The values are process tuning
 (`workflows/dev-loop.md`, STEP_02), not planning parameters.
+
+Batch tuning: `batch.stall_timeout_min` (default 10, owned by
+`config.defaults.yaml`) is the silence threshold of `scripts/dev-loop-stall.mjs`
+(`batch-schema.md`, section 4). The guard reads the project config; an explicit
+`--timeout-min` overrides it for one run. The value is a positive integer.
 
 Worktrees base (`git.worktrees_root`): `null` (default) — the platform temp location
 `<temp>/dev-loop` (Windows — `%TEMP%\dev-loop`, POSIX — `/tmp/dev-loop`; a per-harness
@@ -465,6 +472,10 @@ Rules:
    The Orchestrator creates it on pause/cancel; the watchdog deletes it on read (its own
    only write); resume removes a stale file before starting the watchdog. Ownership is
    unchanged: the stop file is a signal, not a cycle state change.
+   The **batch** stall marker `<execution_dir>/stall.stop` (`.execution/stall.stop`)
+   follows the same rule: `dev-loop-note.mjs stop-file --exec-dir <execution_dir> --file
+   stall.stop` creates/deletes it; `dev-loop-stall.mjs` consumes it on read
+   (`batch-schema.md`, section 4). Orchestrator creates, the guard deletes.
 3. GATE runs under the same watchdog: gate sessions carry dispatch records
    (`agent-contracts.md`, section 12, rule 2).
 4. Dispatch records are written (or refreshed) by Orchestrator at every session launch —
@@ -685,7 +696,7 @@ integrity check reduces to comparing `state.yaml` with `log.md` and verifying
 
 | File | Owner |
 |---|---|
-| `state.yaml`, `log.md`, `index.md`, `loop-log.md`, `batch.yaml`, `batch-history/`, `plan-history/`, `task.md`, `dispatch.json`, `dispatch-*.json`, `pending-restart.json`, `command-launch.marker`, `watchdog.stop` | Orchestrator |
+| `state.yaml`, `log.md`, `index.md`, `loop-log.md`, `batch.yaml`, `batch-history/`, `stall.stop`, `plan-history/`, `task.md`, `dispatch.json`, `dispatch-*.json`, `pending-restart.json`, `command-launch.marker`, `watchdog.stop` | Orchestrator |
 | `plan.md` — content | Planner |
 | `plan.md` — lifecycle (creation, archiving, `plan_version`) | Orchestrator |
 | `coder-rN.md`, `coder-rN-s*.progress.md`, `coder-rN-s*.state.yaml` | Coder of the current attempt |
@@ -733,14 +744,20 @@ Project-level append-only journal of loop-lifecycle events across all cycles. Li
 ```
 
 Append:
-`node <skill-dir>/scripts/dev-loop-wal.mjs append --repo <repo> --plan <plan-id> --journal loop-log --event <EVENT> [--subject <batch-id>] [--detail <text>]`.
+`node <skill-dir>/scripts/dev-loop-wal.mjs append --repo <repo> --plan <plan-id> --journal loop-log --event <EVENT> [--subject <batch-id>] [--subject-kind plan|batch] [--detail <text>]`.
 The subject defaults to the plan-id; batch lifecycle events pass the batch id via
-`--subject` (stage 7). The command validates the closed event list and appends one
-line; it does not touch `state.yaml` (loop-log is not a recovery source).
+`--subject <batch-id> --subject-kind batch` (stage 7). The command validates the closed event
+list and appends one line; it does not touch `state.yaml` (loop-log is not a recovery
+source).
 
 Events (closed list): `LOOP_STARTED`, `PLAN_READY`, `LOOP_PAUSED`, `LOOP_RESUMED`,
 `LOOP_BLOCKED`, `LOOP_UNBLOCKED`, `LOOP_COMPLETED`, `LOOP_CANCELLED`,
 `RECOVERY_FAILED`, `CYCLE_REMOVED_EMPTY`.
+
+`BATCH_REFROZEN` is the deliberate extension of the closed list (stage 7,
+`batch-schema.md` section 8): `dev-loop-batch.mjs batch-apply --op refreeze-tools
+--reason <text>` writes it after a tooling drift. The detail carries
+`reason=<text> | changes=<n> | paths=<comma-separated discrepancy paths>`.
 
 `CYCLE_REMOVED_EMPTY` records the tombstone of an empty cycle directory removed by
 `cycle-remove --allow-empty`: the directory `<repo>/.execution/<plan-id>` had no
@@ -754,8 +771,17 @@ is never removed this way; it routes to the full recovery/cancel path.
 
 Batch lifecycle events (closed list, `batch-schema.md`, section 8): `BATCH_STARTED`,
 `ITEM_STARTED`, `ITEM_COMPLETED`, `ITEM_BLOCKED`, `BATCH_BLOCKED`, `BATCH_PAUSED`,
-`BATCH_RESUMED`, `BATCH_COMPLETED`, `BATCH_CANCELLED`. The subject field carries the
-batch id; ITEM events carry the item id in the detail.
+`BATCH_RESUMED`, `BATCH_COMPLETED`, `BATCH_CANCELLED`, `BATCH_REFROZEN`. The subject
+field carries the batch id; ITEM events carry the item id in the detail.
+
+Batch detail grammar: ` | `-separated segments; the leading machine segments are
+`k=<v>` (`item=`, `plan=`, `dependency=`, `requeue=`, `by=`, `sync=`, `result=`,
+`reason=`, `items=`, `strategy=`, `on_item_failure=`, `paused_from=`, `done=`,
+`blocked=`, `changes=`, `paths=`), the tail is free prose. Replay reads only the
+machine segments; an event without a recognised prefix is `unchecked` (a warning, not
+a refusal). The batch events are appended through
+`dev-loop-wal.mjs append --journal loop-log --subject <batch-id>`; `BATCH_REFROZEN`
+carries the reason, the discrepancy count and the paths.
 
 Purpose: a single chronological view across sequential loops without mixing per-cycle
 WAL (`log.md`). Not a recovery source — per-cycle `log.md` remains the WAL. Orchestrator

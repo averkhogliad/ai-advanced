@@ -45,6 +45,8 @@ import { parseIndexDoc, formatIndexLine } from './lib/index-io.mjs';
 
 const ID_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const TASK_ID_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
+const LOOP_SUBJECT_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
+const SUBJECT_KINDS = new Set(['plan', 'batch']);
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const UTC_NOW = path.join(SCRIPT_DIR, 'utc-now.mjs');
 const WIN = process.platform === 'win32';
@@ -131,8 +133,8 @@ const REQUIRED_INTEGER_PATHS = new Set([
 
 const USAGE = 'usage: node dev-loop-wal.mjs <append|apply-state|state-write|check|recover|marker|index> '
   + '[--repo <path>] [--plan <id>] [--task <id>] [--event <EVENT>] [--detail <text>] '
-  + '[--journal log|loop-log] [--subject <id>] [--set <path>=<value>] [--setnull <path>] '
-  + '[--reason <text>] [--bump <path>[=<n>]] [--append <path> --item <json>] '
+  + '[--journal log|loop-log] [--subject <id>] [--subject-kind plan|batch] [--set <path>=<value>] '
+  + '[--setnull <path>] [--reason <text>] [--bump <path>[=<n>]] [--append <path> --item <json>] '
   + '[--remove <path>] [--from <json>] [--mode rebuild|rollback] '
   + '[--op write|check|delete|create|update] [--command <name>] [--args <text>] '
   + '[--branch <name>] [--status <s>] [--completed] [--dry-run]; '
@@ -166,6 +168,16 @@ function assertTaskId(value) {
   }
 }
 
+function assertLoopSubject(value, kind) {
+  if (kind === 'batch') {
+    if (typeof value !== 'string' || !LOOP_SUBJECT_RE.test(value)) {
+      refused('bad_id', `batch subject must match ${LOOP_SUBJECT_RE.source}`);
+    }
+    return;
+  }
+  assertId(value, 'subject');
+}
+
 function assertSingleLine(value, name) {
   if (typeof value !== 'string') malformed('bad_value', `${name} must be a string`);
   if (/[\r\n\u2028\u2029]/.test(value)) {
@@ -185,6 +197,7 @@ const FLAGS = {
   append: {
     '--repo': 'repo', '--plan': 'plan', '--event': 'event', '--task': 'task',
     '--detail': 'detail', '--journal': 'journal', '--subject': 'subject',
+    '--subject-kind': 'subjectKind',
   },
   'apply-state': {
     '--repo': 'repo', '--plan': 'plan', '--event': 'event', '--task': 'task',
@@ -1004,14 +1017,20 @@ function cmdAppend(a, ctx) {
     if (a.task !== undefined) {
       refused('unknown_argument', '--task is the log.md subject; loop-log uses --subject with a plan or batch id');
     }
-    if (a.subject !== undefined) assertId(a.subject, 'subject');
+    const subjectKind = a.subjectKind ?? 'plan';
+    if (!SUBJECT_KINDS.has(subjectKind)) {
+      refused('bad_subject_kind', '--subject-kind must be plan or batch');
+    }
+    const subject = a.subject ?? a.plan;
+    assertLoopSubject(subject, subjectKind);
     if (!LOOP_EVENTS.has(a.event)) {
       refused('unknown_event', `event is not in the closed loop-log list: ${a.event}`);
     }
-    const subject = a.subject ?? a.plan;
     const ts = utcNow();
     const detail = detailOf(a.detail);
-    const line = formatLoopLine({ ts, plan_id: subject, event: a.event, detail });
+    const line = formatLoopLine({
+      ts, plan_id: subject, event: a.event, detail, subject_kind: subjectKind,
+    });
     if (a.dryRun) {
       return {
         command: 'append', journal: 'loop-log', plan: a.plan, event: a.event, subject, ts,
@@ -1028,6 +1047,9 @@ function cmdAppend(a, ctx) {
 
   if (a.subject !== undefined) {
     refused('unknown_argument', '--subject is only valid with --journal loop-log');
+  }
+  if (a.subjectKind !== undefined) {
+    refused('unknown_argument', '--subject-kind is only valid with --journal loop-log');
   }
   if (!LOG_EVENTS.has(a.event)) {
     refused('unknown_event', `event is not in the closed log.md list: ${a.event}`);
@@ -1737,7 +1759,10 @@ const COMMANDS = {
 
 export function dispatch(argv) {
   const a = parseArgs(argv);
-  assertId(a.plan, 'plan-id');
+  const batchSubject = a.command === 'append' && a.journal === 'loop-log'
+    && a.subjectKind === 'batch';
+  if (batchSubject) assertLoopSubject(a.plan, 'batch');
+  else assertId(a.plan, 'plan-id');
   if (a.task !== undefined) assertTaskId(a.task);
   const repo = resolveRepo(a.repo);
   return COMMANDS[a.command](a, { repo });

@@ -498,6 +498,29 @@ Rules:
    `scripts/dev-loop-fs.mjs restart-requests`. The watchdog never writes it
    directly; its exit-2 report causes the Orchestrator to add an entry.
 
+### Batch stall guard (`scripts/dev-loop-stall.mjs`)
+
+A tracked background process of the batch loop, started right after
+`batch-apply --op start`; it is instrumentation, never a precondition of the batch.
+On pause/terminal transitions `<execution_dir>/stall.stop` is created through
+`dev-loop-note.mjs stop-file --file stall.stop`; the guard consumes that file (its
+only write). Output: exactly one JSON line on exit.
+
+| Exit | stdout | Meaning | Orchestrator handling |
+|---|---|---|---|
+| 0 | `{"reason": "batch_paused\|batch_terminal\|stopped\|max_lifetime"}` | silent stop | stop is not an anomaly; restart on `batch-apply --op start/resume` |
+| 2 | `{"reason": "batch_stall", "batch": ..., "item": ..., "idle_ms": ...}` | a stall: ITEM_COMPLETED with a non-empty PENDING remainder and no fresh item session | wake-up: `continue-check` → dispatch in the same turn; this is **not** a decision and **not** a user question (`batch-schema.md`, section 4) |
+| 3 | `{"reason": "stall_error", "detail": ...}` | operating failure | continue the reactive protocol between calls; fix the condition (paths, threshold) before the next dispatch |
+
+Rules:
+
+1. A missing/failed stall guard does not halt the batch; it degrades to the reactive
+   between-calls checks, and the process defect is recorded.
+2. The guard reuses `batch.stall_timeout_min` (`state-schema.md`, section 3a); a
+   per-run `--timeout-min` overrides it.
+3. A stall wake-up and a child-completion wake-up converge on one `continue-check`
+   and one dispatch: a repeated `item-apply --op start` refuses `bad_state`.
+
 ## 13. Execution Plan (`plan.md`) — quality checklist
 
 Owner of the plan quality bar. Every provider's `plan.md` passes this checklist before

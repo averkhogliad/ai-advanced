@@ -44,9 +44,14 @@ Otherwise reject. Shared command rules and notification formats — `index.md`.
    of the same attempt).
 5. Event RESUMED, notification: resumed tasks, blockers, gate round.
 
-With a batch in status PAUSED: resume the active item cycle (steps above), then the
-batch — status RUNNING, `loop-log.md` `BATCH_RESUMED`; with no active item cycle, the
-queue continues. With a batch in status BLOCKED: the cause resolved per
-`batch-schema.md`, section 5 — the failed item re-runs (status PENDING again) or is
-marked BLOCKED by the user's decision; batch status RUNNING, `BATCH_RESUMED`. Batch
-resume is rejected while active blockers remain unresolved.
+With a batch in status PAUSED: resume the active item cycle (steps above), then
+`node <skill-dir>/scripts/dev-loop-batch.mjs batch-apply --batch <batch-id> --op resume`
+(status RUNNING, `BATCH_RESUMED` via the WAL); with no active item cycle, the queue
+continues. With a batch in status BLOCKED: resolve the cause per `batch-schema.md`,
+section 5 and use `batch-apply --op resume [--requeue <item-id>]...`; `--requeue`
+returns a BLOCKED item to PENDING with `result: null`, without it the item stays
+BLOCKED by the user's decision. Batch resume is rejected while active blockers remain
+unresolved. Delete the batch stall marker with
+`node <skill-dir>/scripts/dev-loop-note.mjs stop-file --exec-dir <execution_dir> --op delete
+--file stall.stop` and start `scripts/dev-loop-stall.mjs --dir <execution_dir>` after
+`BATCH_RESUMED`.

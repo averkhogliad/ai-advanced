@@ -18,6 +18,8 @@ export const KIND = Object.freeze({
   STATE: 'state',
   BATCH: 'batch',
   MICRO: 'micro',
+  BACKLOG: 'backlog',
+  CONFIG: 'config',
 });
 
 const KIND_SET = new Set(Object.values(KIND));
@@ -112,6 +114,32 @@ const MICRO_DESC = [
 ];
 
 /**
+ * Builtin backlog (batch-schema.md section 1). The file is a root-level list;
+ * parseDoc normalises it into the virtual `entry` list so edits address
+ * `entry[id=<item>].status|plan_id` (stage-7 plan, section 3). `status` is
+ * optional: a queue file uses the same entry shape without backlog semantics.
+ */
+const BACKLOG_ITEM_DESC = [
+  scalar('id'), scalar('title'), scalar('statement'), scalar('status'),
+  list('requires'), scalar('plan_id'),
+];
+
+const BACKLOG_DESC = [items('entry', BACKLOG_ITEM_DESC)];
+
+/**
+ * Project config (state-schema.md section 3a, stage-7 plan section 6). Only the
+ * keys the batch layer consumes are typed: deeper `git`/`providers` blocks are
+ * skipped by the YAML subset scanner and remain documentation-only here.
+ */
+const CONFIG_DESC = [
+  map('planning', [scalar('provider')]),
+  map('integration', [scalar('strategy'), scalar('remote')]),
+  map('batch', [scalar('on_item_failure'), scalar('stall_timeout_min')]),
+  scalar('poll_interval_sec'),
+  scalar('max_poll_lifetime_min'),
+];
+
+/**
  * Micro-state status enumeration (agent-contracts.md, section 11). `stopped` is
  * the final stop signal (pause/cancel), terminal like done/failed/blocked but
  * without the report requirement (stage-3 plan, section 10.1).
@@ -125,17 +153,43 @@ const DESCRIPTORS = {
   [KIND.STATE]: STATE_DESC,
   [KIND.BATCH]: BATCH_DESC,
   [KIND.MICRO]: MICRO_DESC,
+  [KIND.BACKLOG]: BACKLOG_DESC,
+  [KIND.CONFIG]: CONFIG_DESC,
 };
 
 const KNOWN_TOP = {
   [KIND.STATE]: new Set(STATE_DESC.map((d) => d.key)),
   [KIND.BATCH]: new Set(BATCH_DESC.map((d) => d.key)),
   [KIND.MICRO]: new Set(MICRO_DESC.map((d) => d.key)),
+  [KIND.BACKLOG]: new Set(BACKLOG_DESC.map((d) => d.key)),
+  [KIND.CONFIG]: new Set(CONFIG_DESC.map((d) => d.key)),
 };
 
 // --- parser boundary ----------------------------------------------------------
 // Raw-line scanning lives in yaml-subset.mjs; descriptors, typed reads and edits
 // stay here (state-io.mjs) so the public contract is unchanged.
+
+/**
+ * Backlog is a root-level list; the scanner expects a map root. The virtual
+ * `entry:` header plus a two-space indent is reversible byte-for-byte in
+ * serializeDoc, so untouched backlog lines stay verbatim.
+ */
+function wrapBacklog(text) {
+  const source = text.startsWith('\uFEFF') ? text.slice(1) : text;
+  const body = source.split('\n').map((line) => (line === '' ? line : `  ${line}`)).join('\n');
+  return `entry:\n${body}`;
+}
+
+function unwrapBacklog(doc) {
+  let out = '';
+  for (let i = 0; i < doc.lines.length; i++) {
+    if (i === 0) continue;
+    const line = doc.lines[i];
+    const text = line.text.startsWith('  ') ? line.text.slice(2) : line.text;
+    out += text + line.eol;
+  }
+  return out;
+}
 
 /**
  * Parse a text into a verbatim document model. An empty document is accepted as
@@ -145,11 +199,18 @@ const KNOWN_TOP = {
 export function parseDoc(text, kind) {
   if (typeof text !== 'string') malformed('bad_text', 'parseDoc expects a string');
   if (!KIND_SET.has(kind)) malformed('unknown_kind', `unknown document kind: ${String(kind)}`);
-  return parseDocument(text, kind, KNOWN_TOP[kind]);
+  const bom = kind === KIND.BACKLOG && text.startsWith('\uFEFF');
+  const source = kind === KIND.BACKLOG ? wrapBacklog(text) : text;
+  const doc = parseDocument(source, kind, KNOWN_TOP[kind]);
+  if (bom) doc.bom = true;
+  return doc;
 }
 
 export function serializeDoc(doc) {
   assertDoc(doc);
+  if (doc.kind === KIND.BACKLOG) {
+    return `${doc.bom ? '\uFEFF' : ''}${unwrapBacklog(doc)}`;
+  }
   let out = '';
   for (const line of doc.lines) out += line.text + line.eol;
   return out;
@@ -310,6 +371,21 @@ function readMicro(doc) {
   };
 }
 
+function readBacklog(doc) {
+  return { entries: itemsOf(doc.root.entries.get('entry'), 'entry', BACKLOG_ITEM_DESC) };
+}
+
+function readConfig(doc) {
+  const get = (key) => doc.root.entries.get(key);
+  return {
+    planning: mapOf(get('planning'), 'planning', ['provider']),
+    integration: mapOf(get('integration'), 'integration', ['strategy', 'remote']),
+    batch: mapOf(get('batch'), 'batch', ['on_item_failure', 'stall_timeout_min']),
+    poll_interval_sec: scalarOf(get('poll_interval_sec'), 'poll_interval_sec'),
+    max_poll_lifetime_min: scalarOf(get('max_poll_lifetime_min'), 'max_poll_lifetime_min'),
+  };
+}
+
 export function readData(kind, text) {
   if (typeof text !== 'string') malformed('bad_text', 'readData expects a text');
   if (!KIND_SET.has(kind)) malformed('unknown_kind', `unknown document kind: ${String(kind)}`);
@@ -317,6 +393,8 @@ export function readData(kind, text) {
   requireVersion(doc);
   if (kind === KIND.STATE) return readState(doc);
   if (kind === KIND.BATCH) return readBatch(doc);
+  if (kind === KIND.BACKLOG) return readBacklog(doc);
+  if (kind === KIND.CONFIG) return readConfig(doc);
   return readMicro(doc);
 }
 
@@ -488,6 +566,16 @@ function joinLines(lines) {
   return out;
 }
 
+function reparseEdited(doc, lines) {
+  const text = joinLines(lines);
+  if (doc.kind === KIND.BACKLOG) {
+    const next = parseDocument(text, doc.kind, KNOWN_TOP[doc.kind]);
+    if (doc.bom) next.bom = true;
+    return next;
+  }
+  return parseDoc(text, doc.kind);
+}
+
 function insertLinesAt(lines, index, newLines, eol) {
   if (index > 0 && index <= lines.length) {
     const prev = lines[index - 1];
@@ -509,6 +597,7 @@ function itemDescFor(kind, key) {
   if (kind === KIND.STATE && key === 'tasks') return TASK_ITEM_DESC;
   if (kind === KIND.STATE && key === 'blockers') return BLOCKER_ITEM_DESC;
   if (kind === KIND.BATCH && key === 'items') return BATCH_ITEM_DESC;
+  if (kind === KIND.BACKLOG && key === 'entry') return BACKLOG_ITEM_DESC;
   return null;
 }
 
@@ -540,17 +629,71 @@ function formatItemLines(item, itemIndent, fieldIndent, itemDesc, eol) {
 
 // --- edits ---------------------------------------------------------------------
 
+function resolveInsertTarget(doc, parts) {
+  let node = doc.root;
+  let parentKey = null;
+  for (let pi = 0; pi < parts.length - 1; pi++) {
+    const part = parts[pi];
+    if (!node || (node.type !== 'map' && node.type !== 'item')) return null;
+    const field = node.entries.get(part.name);
+    if (!field) return null;
+    if (part.sel) {
+      if (field.value.type !== 'seq') return null;
+      const seq = field.value;
+      let item;
+      if (part.sel.type === 'index') item = seq.items[part.sel.index];
+      else item = seq.items.find((it) => String(scalarOf(it.entries.get('id'), 'id')) === part.sel.id);
+      if (!item) return null;
+      node = item;
+      parentKey = part.name;
+    } else {
+      if (field.value.type !== 'map') return null;
+      node = field.value;
+      parentKey = null;
+    }
+  }
+  if (!node || node.type !== 'item' || parts[parts.length - 1].sel) return null;
+  const key = parts[parts.length - 1].name;
+  if (node.entries.has(key)) return null;
+  const descriptor = itemDescFor(doc.kind, parentKey);
+  if (!descriptor || !descriptor.some((d) => d.key === key && d.type === 'scalar')) return null;
+  return { item: node, key };
+}
+
+function insertItemScalar(doc, lines, edit) {
+  const target = resolveInsertTarget(doc, parsePath(edit.path));
+  if (!target) return false;
+  const { item, key } = target;
+  const indent = item.fields.length ? item.fields[0].indent : item.indent + 2;
+  const index = item.endLine;
+  const eol = insertionEol(doc, index);
+  const keepNoTrailingEol = index >= doc.lines.length && doc.lines.length > 0
+    && doc.lines[doc.lines.length - 1].eol === '';
+  const newLine = { text: `${' '.repeat(indent)}${key}: null`, eol: keepNoTrailingEol ? '' : eol };
+  insertLinesAt(lines, index, [newLine], eol);
+  return true;
+}
+
 function applySet(doc, lines, edit, isNull) {
   let target = resolvePath(doc, parsePath(edit.path), false);
-  if (!target && edit.allowInsert === true && /^[A-Za-z0-9_]+$/.test(edit.path)) {
-    const descriptor = DESCRIPTORS[doc.kind].find((d) => d.key === edit.path && d.type === 'scalar');
-    if (descriptor) {
-      const current = parseDoc(joinLines(lines), doc.kind);
-      const inserted = insertTopLevel(current, descriptor, new Map());
-      const insertedLines = inserted.lines.map((line) => ({ text: line.text, eol: line.eol }));
+  if (!target && edit.allowInsert === true) {
+    if (insertItemScalar(doc, lines, edit)) {
+      const next = reparseEdited(doc, lines);
+      const nextLines = next.lines.map((line) => ({ text: line.text, eol: line.eol }));
       lines.length = 0;
-      lines.push(...insertedLines);
-      return applySet(inserted, lines, edit, isNull);
+      lines.push(...nextLines);
+      return applySet(next, lines, edit, isNull);
+    }
+    if (/^[A-Za-z0-9_]+$/.test(edit.path)) {
+      const descriptor = DESCRIPTORS[doc.kind].find((d) => d.key === edit.path && d.type === 'scalar');
+      if (descriptor) {
+        const current = reparseEdited(doc, lines);
+        const inserted = insertTopLevel(current, descriptor, new Map());
+        const insertedLines = inserted.lines.map((line) => ({ text: line.text, eol: line.eol }));
+        lines.length = 0;
+        lines.push(...insertedLines);
+        return applySet(inserted, lines, edit, isNull);
+      }
     }
   }
   target = resolvePath(doc, parsePath(edit.path), true);
@@ -704,8 +847,10 @@ function applyEdit(doc, edit) {
   else if (op === 'remove') applyRemove(doc, lines, edit);
   else applyReplace(doc, lines, edit);
   const text = joinLines(lines);
-  if (text === serializeDoc(doc)) return doc;
-  return parseDoc(text, doc.kind);
+  if (text === joinLines(doc.lines)) return doc;
+  // Backlog lines are stored in the virtual `entry:` form; re-parsing them as
+  // user input would wrap them a second time (and lose the BOM marker).
+  return reparseEdited(doc, lines);
 }
 
 // --- canonical fresh write -----------------------------------------------------

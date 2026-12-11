@@ -110,9 +110,9 @@ Planner-триаж, Strategy Reset-анализ, назначение катег
 - Этап 4 Report validation: [`dev-loop-scripts-stage-4.md`](dev-loop-scripts-stage-4.md) — accepted 2026-12-11
 - Этап 5 Статус/уведомления: [`dev-loop-scripts-stage-5.md`](dev-loop-scripts-stage-5.md) — accepted 2026-12-11
 - Этап 6 Git-последовательности: [`dev-loop-scripts-stage-6.md`](dev-loop-scripts-stage-6.md) — accepted 2026-12-11
-- Этап 7 Batch: [`dev-loop-scripts-stage-7.md`](dev-loop-scripts-stage-7.md) — draft
+- Этап 7 Batch: [`dev-loop-scripts-stage-7.md`](dev-loop-scripts-stage-7.md) — accepted 2026-12-11
 
-Этапы 0–6 приняты (2026-12-11); этап 7 — draft, готов к ревью и приёмке. Сводка межэтапных открытых вопросов:
+Все 8 этапов приняты (2026-12-11). Сводка межэтапных открытых вопросов:
 [`dev-loop-scripts-open-questions.md`](dev-loop-scripts-open-questions.md) — приоритеты
 P0 (блокируют старт реализации) / P1 / P2.
 

@@ -35,16 +35,25 @@ Missing/inaccessible → reject with a reason; step 2 is not performed.
 | # | Step | Actor | Outcome |
 |---|---|---|---|
 | 1 | Registry, per the lanes (`../references/state-machine.md`, section 1a): a dev-lane cycle (RUNNING/GATE/PAUSED or dev-origin BLOCKED) → reject: plan_id + link to `/dev-loop status`. A cycle in PLANNING → reject: the interactive planning session is single. A PLANNED cycle (PENDING) → allowed: it stays parked, its exec continuation waits until the batch releases the dev lane. An active batch (`.execution/batch.yaml` exists) → reject: batch_id + link to `/dev-loop status`. A PAUSED/BLOCKED batch → reject: resume or cancel it first | Orchestrator | — |
-| 2 | Resolve the source per `batch-schema.md`, section 2; build the queue (ids, titles, statements, `requires`) | Orchestrator | Empty queue or invalid entries (duplicate ids, `requires` to missing ids, empty statement) → reject with the itemized list; batch is not created |
-| 3 | Resolve `integration.strategy` from `dev-loop/config.yaml` (`../references/state-schema.md`, section 3a); `noop` → reject with the reason: the batch requires an integrating strategy (`batch-schema.md`, section 7) | Orchestrator | — |
+| 2 | Resolve the source per `batch-schema.md`, section 2: `dev-loop-batch.mjs queue-resolve [--source <path|openspec>] [--format queue|selection]` (no source → auto by `planning.provider`) | Orchestrator | Empty queue or invalid entries → reject with the itemized `issues[]` (`queue_invalid`, code 4); batch is not created |
+| 3 | Resolve `integration.strategy` from `dev-loop/config.yaml` (`../references/state-schema.md`, section 3a); `noop` → reject with the reason: the batch requires an integrating strategy (`batch-schema.md`, section 7). `snapshot` performs this resolution and refuses `strategy_noop` | Orchestrator | — |
 | 4 | Organizational Readiness Check, same as `/dev-loop exec` step 2 (`exec.md`) | Orchestrator | Failure → report with the list of unresolved items; batch is not created |
-| 5 | Create `.execution/batch.yaml` (status READY) with the queue snapshot; fix `integration_strategy` and `on_item_failure` (resolved from config, defaults per `../references/state-schema.md`, section 3a) in it | Orchestrator | — |
+| 5 | Create `.execution/batch.yaml` (status READY) with the queue snapshot and the tooling freeze: `dev-loop-batch.mjs snapshot [--source ...] [--format ...] [--batch-id <id>]`; fix `integration_strategy` and `on_item_failure` in it | Orchestrator | `batch_exists`, `strategy_noop`, `queue_invalid`, `tooling_missing` refuse without creating the file |
 | 6 | Approval request: the full queue — per item: id, title, statement essence, `requires`; plus the failure policy and the integration strategy. Wait for explicit consent | Orchestrator | Refusal → delete `.execution/batch.yaml`, notification. Batch is not created |
-| 7 | Approval received → status RUNNING; `loop-log.md`: `BATCH_STARTED` | Orchestrator | Then — Workflow `../workflows/batch-loop.md` |
+| 7 | Approval received → `dev-loop-batch.mjs batch-apply --batch <id> --op start` (status RUNNING, `BATCH_STARTED`); start `dev-loop-stall.mjs --dir <execution_dir>` as a tracked background process | Orchestrator | Then — Workflow `../workflows/batch-loop.md` |
 
 Per-item Approval is not requested: the batch Approval covers the whole queue
 (`batch-schema.md`, section 7). A material change to an item's statement mid-batch is
 a PLAN blocker, never an autonomous edit of the queue snapshot.
+
+Item transitions are commands, not text edits: `item-select` for the next item,
+`item-apply --op start|done|blocked` for the transition (including the tooling
+preflight, `ITEM_STARTED`/`ITEM_COMPLETED`/`ITEM_BLOCKED`, the cascade and the
+backlog sync), `continue-check` for the machine auto-continuation invariant. A
+`continue` state is dispatched in the same turn; no user question is asked on that
+route (`batch-schema.md`, section 4). On pause or a terminal transition create
+`<execution_dir>/stall.stop` with `dev-loop-note.mjs stop-file --file stall.stop`;
+on resume/start the stall guard is started again after `BATCH_STARTED`.
 
 ## Out of scope of this command
 

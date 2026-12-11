@@ -55,6 +55,7 @@ const STATUSES = new Set(MICRO_STATUSES);
 const TERMINAL = new Set(['done', 'failed', 'blocked', 'stopped']);
 const REPORT_GUARDED = new Set(['done', 'failed', 'blocked']);
 const STOP_OPS = new Set(['create', 'delete']);
+const STOP_FILES = new Set(['watchdog.stop', 'stall.stop']);
 const FUTURE_SLACK_MS = 2 * 60 * 60 * 1000;
 
 const USAGE = 'usage: node dev-loop-note.mjs <append|stop-file|watchdog-argv> '
@@ -63,7 +64,7 @@ const USAGE = 'usage: node dev-loop-note.mjs <append|stop-file|watchdog-argv> '
   + '[--step <text>] [--action <text>] [--artifacts <text>] '
   + '[--status running|done|failed|blocked|stopped] '
   + '[--iteration <n>] [--branch <text>] [--worktree <text>] '
-  + '[--op create|delete] [--first-sec <n>] [--poll-sec <n>] [--max-lifetime-sec <n>]';
+  + '[--op create|delete] [--file watchdog.stop|stall.stop] [--first-sec <n>] [--poll-sec <n>] [--max-lifetime-sec <n>]';
 
 const FLAGS = {
   append: {
@@ -75,6 +76,7 @@ const FLAGS = {
   },
   'stop-file': {
     '--exec-dir': 'execDir', '--repo': 'repo', '--plan': 'plan', '--op': 'op',
+    '--file': 'file',
   },
   'watchdog-argv': {
     '--exec-dir': 'execDir', '--repo': 'repo', '--plan': 'plan',
@@ -548,7 +550,9 @@ function cmdAppend(a, execDir) {
 
 function cmdStopFile(a, execDir) {
   if (!STOP_OPS.has(a.op)) refused('bad_op', '--op must be create|delete');
-  const file = path.join(execDir, 'watchdog.stop');
+  const name = a.file === undefined ? 'watchdog.stop' : a.file;
+  if (!STOP_FILES.has(name)) refused('bad_file', '--file must be watchdog.stop or stall.stop');
+  const file = path.join(execDir, name);
   if (a.op === 'create') {
     if (fs.existsSync(file)) {
       return { command: 'stop-file', op: 'create', file, created: false, already: true };

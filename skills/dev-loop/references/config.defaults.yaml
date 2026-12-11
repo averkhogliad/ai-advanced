@@ -15,6 +15,7 @@ integration:
 
 batch:
   on_item_failure: continue   # continue | stop (batch-schema.md, section 5)
+  stall_timeout_min: 10       # batch stall guard threshold, minutes (batch-schema.md, section 4)
 
 git:
   branches:

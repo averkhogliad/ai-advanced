@@ -17,11 +17,16 @@
 ## Preconditions
 
 - `.execution/batch.yaml` exists, status RUNNING, batch Approval recorded in
-  `loop-log.md` (`BATCH_STARTED`).
+  `loop-log.md` (`BATCH_STARTED` by `batch-apply --op start`).
+- `dev-loop-stall.mjs` was started right after `BATCH_STARTED` (tracked background,
+  `batch.stall_timeout_min`; `stall.stop` on pause/terminal).
 - No cycle of dev-lane origin outside the batch: the batch holds the dev lane and
   dispatches its item cycles one at a time (invariant, `batch-schema.md`, section 3).
   Parked `PLANNED` cycles do not conflict; their exec continuation waits until the
   batch releases the dev lane (`state-machine.md`, section 1a).
+- The auto-continuation invariant is machine-checked: after every item result,
+  `dev-loop-batch.mjs continue-check` decides the next step; a `continue` state is
+  not a user decision point (`batch-schema.md`, section 4).
 
 ## Outputs
 
@@ -41,19 +46,28 @@ The dispatch loop is explicit: BSTEP_01 → BSTEP_02 repeat until an exit condit
 ### BSTEP_01 — Item dispatch
 
 - Actor: Orchestrator
-- Input: `batch.yaml`
+- Input: `batch.yaml`; `dev-loop-batch.mjs item-select --batch <id>`
 - Actions:
-  1. Select the next item: status PENDING, all `requires` are DONE. Items whose
-     `requires` includes a BLOCKED item → BLOCKED (dependency blocked;
-     `batch-schema.md`, section 5), loop-log `ITEM_BLOCKED` with the dependency.
-  2. No PENDING item with satisfied `requires` remains → BSTEP_04.
+  1. Select the next item: `item-select` returns the first PENDING item whose
+     `requires` are DONE; `item: null` → BSTEP_04. `blocked_dependencies` lists
+     PENDING items held by a BLOCKED dependency. The replay block is read-only
+     diagnostics; a mutating command refuses `batch_divergent`.
+  2. No executable PENDING item remains → BSTEP_04.
   3. Start the item's cycle per `/dev-loop exec` steps 2–9 with the batch exceptions
      (`batch-schema.md`, section 7): no per-item Approval (the APPROVAL event
      references the batch); the statement comes from the queue snapshot; the cycle's
      `integration` strategy and `git_templates` resolve as usual at cycle creation.
-  4. Item PENDING → RUNNING, `plan_id` bound; backlog synchronization
-     (`batch-schema.md`, section 6); loop-log `ITEM_STARTED` (item id, plan id).
-- Check: the cycle structure exists; the item transition is recorded.
+     The cycle structure is created by the Orchestrator through the standard exec
+     path, not by a batch command.
+  4. Bind the item and dispatch: `item-apply --batch <id> --item <id> --op start
+     --plan <plan-id>`. It runs the tooling preflight; on `tooling_changed` the item
+     does not start: classify it as systemic and `batch-apply --op block` → BSTEP_03.
+     On success it writes `ITEM_STARTED`, sets PENDING → RUNNING + `plan_id`, and
+     synchronizes the backlog (`batch-schema.md`, section 6). A `blocked` item is
+     produced by `item-apply --op blocked`; the cascade of PENDING items whose
+     `requires` transitively reach it is part of the same command.
+- Check: the cycle structure exists; the item transition, the event and the backlog
+  are consistent.
 - Transitions: → BSTEP_02.
 
 ### BSTEP_02 — Wait and route the item result
@@ -62,40 +76,57 @@ The dispatch loop is explicit: BSTEP_01 → BSTEP_02 repeat until an exit condit
 - Actions: the item's cycle runs to a terminal state by its own workflow
   (`dev-loop.md`) — Orchestrator follows the standard cycle mechanics inside it.
   Classify the outcome:
-  1. Cycle COMPLETED, finalization green → item DONE; `result`: base commit (or PR
-     reference for `integration.strategy: pr`); backlog sync; loop-log
-     `ITEM_COMPLETED`. → BSTEP_01.
+  1. Cycle COMPLETED, finalization green → `item-apply --op done --result <base
+     commit|PR ref>`; item DONE, backlog sync, `ITEM_COMPLETED`.
   2. Item-scoped failure (`batch-schema.md`, section 5): cycle COMPLETED with a
-     failed finalization by the item's cause, or cycle BLOCKED, or RECOVERY_FAILED on
-     the item's own state →
-     - `on_item_failure: continue` → item BLOCKED, loop-log `ITEM_BLOCKED` (Action
-       required per notifications), → BSTEP_01;
-     - `on_item_failure: stop` → item BLOCKED, batch BLOCKED, loop-log
-       `BATCH_BLOCKED`, → BSTEP_03.
-  3. Systemic failure → batch BLOCKED regardless of the policy, loop-log
-     `BATCH_BLOCKED` with the cause (Action required). The current item keeps its
-     status; the item cycle state is preserved. → BSTEP_03.
+     failed finalization by the item's cause, cycle BLOCKED, or RECOVERY_FAILED on
+     the item's own state → `item-apply --op blocked --kind item-scoped --result
+     <essence> --plan <plan-id>`:
+     - `on_item_failure: continue` → item BLOCKED + cascade, `ITEM_BLOCKED`
+       (Action required per notifications), → BSTEP_01;
+     - `on_item_failure: stop` → item BLOCKED, batch BLOCKED, `BATCH_BLOCKED
+       by=stop-policy`, → BSTEP_03.
+  3. Systemic failure → `item-apply --op blocked --kind systemic` (or
+     `batch-apply --op block` for a manual environment stop): batch BLOCKED
+     regardless of the policy, `BATCH_BLOCKED` with the cause (Action required).
+     The current item keeps its status; the item cycle state is preserved. →
+     BSTEP_03.
+  4. The deterministic pair rule is enforced by the command: `--kind item-scoped
+     --plan <plan-id>` runs `systemic-scan`; two pairs refuse `systemic_rule` and
+     route the failure to systemic. Other systemic signs (environment, repository,
+     tooling) remain an agent judgment; `tooling_changed` is the machine-detected
+     one.
+- Continuation: after a `done`/`blocked` result, run `continue-check` (or read the
+  returned `continuation`) and perform the next dispatch or terminal transition in
+  the **same turn**. `continue` is not a decision point; a user question on this
+  route is prohibited. A stall wake-up (`batch_stall`) is handled the same way:
+  `continue-check` → dispatch, never a user question.
 - Control commands (`/dev-loop pause`, `/dev-loop cancel`) act from any step; their
-  batch behavior is defined in their command files.
+  batch behavior is defined in their command files and creates `stall.stop` for the
+  guard.
 
 ### BSTEP_03 — Batch BLOCKED
 
 - Actor: Orchestrator
-- Actions: `batch.yaml` status BLOCKED; notification with the cause and the queue
-  position (Action required).
-- Exit: `/dev-loop resume` after the cause is resolved (`../commands/resume.md`): the
-  failed item re-runs (status PENDING again) or is marked BLOCKED by the user's
-  decision; batch RUNNING, loop-log `BATCH_RESUMED`. → BSTEP_01.
+- Actions: the batch is already BLOCKED by the command; notification with the cause
+  and the queue position (Action required). Start the pause protocol:
+  `dev-loop-note.mjs stop-file --exec-dir <execution_dir> --op create --file stall.stop`.
+- Exit: `/dev-loop resume` after the cause is resolved (`../commands/resume.md`):
+  `batch-apply --batch <id> --op resume [--requeue <item>]`; a requeued item returns
+  to PENDING with `result: null`, the batch is RUNNING and `BATCH_RESUMED` is
+  recorded. A tooling cause additionally needs `batch-apply --op refreeze-tools
+  --reason <text>`. → BSTEP_01.
 
 ### BSTEP_04 — Batch COMPLETED
 
 - Actor: Orchestrator
 - Entry condition: all items are terminal (DONE or BLOCKED).
-- Actions: `batch.yaml` status COMPLETED; loop-log `BATCH_COMPLETED`; final
-  notification: per-item results (base commit / PR reference / blocker essence),
-  totals (done/blocked counts), the integration strategy used; archive
-  `.execution/batch.yaml` to `.execution/batch-history/<batch-id>.yaml`
-  (`batch-schema.md`, section 9). Terminal state.
+- Actions: `batch-apply --batch <id> --op complete` (status COMPLETED,
+  `BATCH_COMPLETED` with done/blocked totals and the strategy); create `stall.stop`
+  for the guard; final notification: per-item results (base commit / PR reference /
+  blocker essence), totals, the integration strategy used; then
+  `dev-loop-batch.mjs archive --batch <id>` (move + byte verification,
+  `batch-schema.md`, section 9). Terminal state.
 
 ## Completion Criteria
 

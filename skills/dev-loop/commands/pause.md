@@ -28,6 +28,9 @@ Otherwise reject with a reason. Shared command rules and notification formats �
 4. Do not mutate task statuses. `paused_from` = current status.
 5. Status PAUSED, event PAUSED, notification: stopped tasks, preserved worktrees.
 
-With an active batch: pause the active item cycle first (steps 1–5 above), then the
-batch — `batch.yaml` status PAUSED, `loop-log.md` `BATCH_PAUSED`, notification with
-the queue position. No active item cycle (between items) — the batch pauses directly.
+With an active batch: pause the active item cycle first (steps 1–5 above), then
+`node <skill-dir>/scripts/dev-loop-batch.mjs batch-apply --batch <batch-id> --op pause`
+(status PAUSED, `BATCH_PAUSED` via the WAL). Create the batch stall marker with
+`node <skill-dir>/scripts/dev-loop-note.mjs stop-file --exec-dir <execution_dir> --op create
+--file stall.stop`; notification with the queue position. No active item cycle
+(between items) — the batch pauses directly.

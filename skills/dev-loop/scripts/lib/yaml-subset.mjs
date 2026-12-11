@@ -381,7 +381,7 @@ function makeDoc(kind, lines, root) {
 }
 
 export function requireVersion(doc) {
-  if (doc.kind === 'micro') return;
+  if (doc.kind === 'micro' || doc.kind === 'backlog' || doc.kind === 'config') return;
   const field = doc.root.entries.get('version');
   if (!field) malformed('version_missing', `version is required for a ${doc.kind} document`);
   if (field.value.type !== 'scalar' || field.value.value !== 1) {

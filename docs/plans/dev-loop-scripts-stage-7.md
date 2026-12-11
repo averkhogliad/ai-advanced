@@ -1,6 +1,6 @@
 # План этапа 7 — Batch ledger (dev-loop-batch.mjs)
 
-- status: draft
+- status: approved (2026-12-11)
 - date: 2026-12-10
 - role: senior-developer, specialization: backend
 - master-план: `docs/plans/dev-loop-scripts-plan.md` (строка «7. Batch» §5; решения Д1–Д4; сквозные правила §6)
@@ -865,3 +865,22 @@ dispatch; продолжение возможно только явной опе
   `--format`, auto/override batch_id, backlog comments, `BATCH_REFROZEN`,
   `stall.stop`, continue-check/stall, tooling freeze E1–E10, D1–D12.
 - Stage 0–6 smoke зелёные; `state-io` kinds `backlog`/`config` аддитивны.
+
+## 14. Приёмка (2026-12-11)
+
+- Статус: approved. Batch smoke 138/138; batch-io 63/63; fs 185/185, WAL 131/131,
+  journal 106/106, state-io 150/150, op 227/227, note 133/133, report 102/102,
+  report-parse 62/62, watchdog 10/10.
+- Независимое ревью: PASS + hardening F1–F5. Закрыты: command-доки pause/resume/
+  cancel на batch-CLI, `stall.stop` ownership, legacy backlog без `plan_id`
+  (allowInsert), BOM backlog, mixed-EOL refreeze, batch-scoped requires.
+- §12.1/§12.2/§13 применены: continue-check/continuation/stall, tooling freeze/
+  preflight/refreeze/`BATCH_REFROZEN`, адаптеры источников, `--format`, auto
+  batch_id, backlog comments, config threshold.
+- Известные follow-up: F6 (`batch-io` ~1402 и `state-io` ~1022 строки > 1000 —
+  split queue/replay/sync/tooling и backlog-части state-io), F7 (test gaps:
+  E4–E7 нет ITEM_STARTED/PENDING, D9 прямой silence, explicit openspec в smoke,
+  D11 fresh-session), N2 (`BATCH_REFROZEN` не в notification map), N3 (stale
+  `stall.stop`), N4/N5/N6 INFO. Не блокируют приёмку; рекомендуются отдельным
+  hardening-этапом.
+- Master §5/§5a и `open-questions` обновлены по факту приёмки.

@@ -117,5 +117,5 @@ per the schema before the gate, same as in the standard Flow.
 - Terminal disposition: a cycle CANCELLED or terminal BLOCKED leaves its change in
   one of two dispositions — kept (stays in `openspec/changes/` as a record) or
   removed (deleted through the CLI). The disposition is a user decision, recorded in
-  the final notification and in `loop-log.md`; without a decision the change stays
-  kept.
+  the final notification and in `loop-log.md` through `dev-loop-wal.mjs append`;
+  without a decision the change stays kept.
