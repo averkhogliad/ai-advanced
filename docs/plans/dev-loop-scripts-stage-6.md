@@ -832,3 +832,51 @@ SKILL.md §1.1 (зоны не расширяются — git-операции у
 Место в порядке реализации (§11 этапа): вставка после шага 11 (e2e), до шага 12 —
 **11а**: `cycle-remove --allow-empty` + перечень веток в `GIT_OP`-детали +
 док-правки таблицы выше; верификация A6.1–A6.7 + регресс старых смоуков.
+
+## 13. Финальные решения open-questions 2026-12-11 (приоритет над §2–§12)
+
+Источник: `docs/plans/dev-loop-scripts-open-questions.md`, решения 20–24 и раздел
+«Правки, которые эти решения вносят в планы/доки». Где §2–§12 противоречат §13 —
+действует §13.
+
+### 13.1 Meta-пути — только константы
+
+- Meta-префиксы — константы кода: `.execution/`, `dev-loop/`, `openspec/`.
+  Ключ `git.meta_paths` в `dev-loop/config.yaml` **не вводится**; правка
+  `state-schema` §3a и `config.defaults.yaml` из §3.3/§7 отменяется.
+- Тот же константный allowlist — для `plan-artifacts-commit` (артефакты
+  провайдера: `openspec/`, `dev-loop/`); `.execution/**` для артефактного коммита
+  запрещён.
+- Новый meta-каталог = PR в константу (как закрытые списки этапа 1).
+
+### 13.2 `plan_base` 40-hex
+
+- `apply-state --set plan_base=<hash>` валидирует значение как 40-символьный
+  hex (git full hash); невалидное → 4 `bad_value`.
+- Это аддитивная правка `dev-loop-wal.mjs`/`state-io` этапов 0–1; stage 0/1
+  smoke остаются зелёными. `plan-base-fix` передаёт полный `rev-parse` hash.
+
+### 13.3 `CYCLE_REMOVED_EMPTY`
+
+- `lib/journal.mjs` `LOOP_EVENTS` аддитивно расширяется событием
+  `CYCLE_REMOVED_EMPTY` (закрытый список — сознательное расширение, атомарно с
+  `state-schema` §8a).
+- `cycle-remove --allow-empty` пишет событие в `loop-log.md` через
+  `dev-loop-wal.mjs append --journal loop-log --subject <plan-id> --event
+  CYCLE_REMOVED_EMPTY`; detail — план, перечень удалённого, причина `no_state`.
+- Stage 0/1 smoke зелёные после расширения списка.
+
+### 13.4 Подтверждённые решения 22–24
+
+- Verdict-проверка `integration-check`/`integration-commit` — минимальный
+  локальный grep `^verdict:\s*pass\s*$`; полный `report-check` не подключается.
+- `tree_not_clean` блокирует все записи вне `.execution/**` (как §3.1); известные
+  `.execution/**` записи репортятся `known_untracked`.
+- Интеграционное ревью не проверяется (артефакта нет); введение нормы — отдельное
+  согласование. Риск зафиксирован.
+
+### 13.5 DoD-добавление
+
+- Smoke: meta-классификация constants-only (без config-ключа); `plan_base`
+  invalid → 4; `cycle-remove --allow-empty` → `CYCLE_REMOVED_EMPTY` в loop-log;
+  stage 0/1 smoke зелёные; все прежние 11 команд `dev-loop-fs` без изменений.
