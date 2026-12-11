@@ -804,3 +804,64 @@ dispatch; продолжение возможно только явной опе
 **G. Место в порядке реализации (§10 этапа).** См. §12.1-G: шаг 8в; snapshot-часть (E1–E2)
 встраивается в шаг 4 (`snapshot`), preflight/refreeze (E3–E10) — в шаг 8в; шаг 10 включает
 док-правки §12.2-E.
+
+## 13. Финальные решения open-questions 2026-12-11 (приоритет над §2–§12)
+
+Источник: `docs/plans/dev-loop-scripts-open-questions.md`, решения 25–29 и раздел
+«Правки, которые эти решения вносят в планы/доки». Где §2–§12 противоречат §13 —
+действует §13.
+
+### 13.1 Адаптерная архитектура источников
+
+- Первичны `builtin` (backlog.yaml) и файловый источник; `openspec` — опциональный
+  адаптер с явным отказом (`openspec_failed`/`no_queue`), не обязательный.
+- `--source openspec` — все pending changes; `openspec list --json` (id, title;
+  title отсутствует → id). `statement` — голый `openspec:<change-id>`; форма
+  разворачивается Readiness Check выбранным адаптером, не batch-скриптом.
+- Авто-источник — `planning.provider` из config: `builtin` → backlog `queued`;
+  `openspec` → адаптер; иначе `no_queue` (без угадывания).
+
+### 13.2 Формат очереди и batch_id
+
+- Дискриминатор queue-файла: первая непустая строка `- ` → queue-file, иначе
+  selection (id на строку); override `--format queue|selection`.
+- `batch_id`: авто `<YYYYMMDD>-batch<n>` (n — минимальный уникальный в
+  `batch-history/`), override `--batch-id`; ITEM_RE из `lib/render.mjs` (этап 5),
+  не дублировать.
+
+### 13.3 Backlog comments
+
+- При targeted-edit (status/plan_id) комментарий изменяемого значения снимается
+  (каноническая запись); комментарии соседних записей и нетронутых полей —
+  verbatim. Full-file rewrite запрещён.
+
+### 13.4 `BATCH_REFROZEN`
+
+- `lib/journal.mjs` `LOOP_EVENTS` аддитивно расширяется `BATCH_REFROZEN`
+  (сознательное расширение закрытого списка; атомарно `state-schema` §8a).
+- `batch-apply --op refreeze-tools --reason` пишет событие через
+  `dev-loop-wal.mjs append --journal loop-log --subject <batch-id>`; detail —
+  причина + перечень расхождений; stage 0/1 smoke зелёные.
+
+### 13.5 `stall.stop`
+
+- `dev-loop-note.mjs stop-file` расширяется опциональным `--file
+  watchdog.stop|stall.stop` (default `watchdog.stop`), allowlist; stage 3 note
+  smoke зелёный.
+- `dev-loop-stall.mjs` использует `<execution_dir>/stall.stop`; pause/terminal
+  батча создаёт его той же note-командой (или `stall.stop` удаляется напрямую
+  stall-процессом, если note расширение отклонено — зафиксировать выбор).
+
+### 13.6 Config
+
+- `batch.stall_timeout_min: 10` — ключ `dev-loop/config.yaml`, дефолт в
+  `config.defaults.yaml`; `state-schema` §3a описывает.
+- `openspec` pin не проверяется кодом (вне этапа); `providers.openspec.version`
+  остаётся документацией.
+
+### 13.7 DoD-добавление
+
+- Smoke: три источника (builtin/file/openspec adapter + explicit refusal),
+  `--format`, auto/override batch_id, backlog comments, `BATCH_REFROZEN`,
+  `stall.stop`, continue-check/stall, tooling freeze E1–E10, D1–D12.
+- Stage 0–6 smoke зелёные; `state-io` kinds `backlog`/`config` аддитивны.
