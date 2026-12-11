@@ -106,13 +106,13 @@ Planner-триаж, Strategy Reset-анализ, назначение катег
 - Этап 0 Foundation: [`dev-loop-scripts-stage-0.md`](dev-loop-scripts-stage-0.md) — accepted 2026-12-11
 - Этап 1 WAL core: [`dev-loop-scripts-stage-1.md`](dev-loop-scripts-stage-1.md) — accepted 2026-12-11
 - Этап 2 Guards + dispatch: [`dev-loop-scripts-stage-2.md`](dev-loop-scripts-stage-2.md) — accepted 2026-12-11
-- Этап 3 Session-note: [`dev-loop-scripts-stage-3.md`](dev-loop-scripts-stage-3.md) — draft
+- Этап 3 Session-note: [`dev-loop-scripts-stage-3.md`](dev-loop-scripts-stage-3.md) — accepted 2026-12-11
 - Этап 4 Report validation: [`dev-loop-scripts-stage-4.md`](dev-loop-scripts-stage-4.md) — draft
 - Этап 5 Статус/уведомления: [`dev-loop-scripts-stage-5.md`](dev-loop-scripts-stage-5.md) — draft
 - Этап 6 Git-последовательности: [`dev-loop-scripts-stage-6.md`](dev-loop-scripts-stage-6.md) — draft
 - Этап 7 Batch: [`dev-loop-scripts-stage-7.md`](dev-loop-scripts-stage-7.md) — draft
 
-Этапы 0–2 приняты (2026-12-11); этапы 3–7 — draft, готовы к ревью и приёмке. Сводка межэтапных открытых вопросов:
+Этапы 0–3 приняты (2026-12-11); этапы 4–7 — draft, готовы к ревью и приёмке. Сводка межэтапных открытых вопросов:
 [`dev-loop-scripts-open-questions.md`](dev-loop-scripts-open-questions.md) — приоритеты
 P0 (блокируют старт реализации) / P1 / P2.
 

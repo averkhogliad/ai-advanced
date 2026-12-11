@@ -41,7 +41,11 @@ mandatory extent (SKILL.md, section 3, rule 7).
    with the user directly. At launch, pass each
    subagent the absolute `execution_dir`, the session seq, and the paths of the
    attempt's files (`task.md`, `<role>-rN.md`, `<role>-rN-s<seq>.progress.md`,
-   `<role>-rN-s<seq>.state.yaml`). Write the dispatch record of the launched session
+   `<role>-rN-s<seq>.state.yaml`). The session maintains its observability pair only
+   through `dev-loop-note.mjs append`; pass the stem and the zone (`--task <task-id>`
+   for task sessions, `--gate` for Gate sessions, `--planner` for a Planner child).
+   The Integration Agent's canonical stem is `integration` (report `integration.md`,
+   zone `--task <task-id>`). Write the dispatch record of the launched session
    (`dispatch.json` / `gate/dispatch-qa.json` / `gate/dispatch-reviewer.json`,
    `agent-contracts.md`, section 12, rule 2) in the same step. Heartbeat checks against
    `*-rN-s<active-seq>.state.yaml` run between task calls; staleness is computed from the
@@ -67,7 +71,11 @@ mandatory extent (SKILL.md, section 3, rule 7).
 5a. Watchdog: entering RUNNING (start or resume) starts the watchdog process
     `scripts/watchdog.mjs` as a tracked background process of this session
     (capability: `agent-contracts.md`, section 14)
-   (`state-schema.md`, section 4a). The start is mandatory, not best effort: a
+   (`state-schema.md`, section 4a). Build the start line with
+   `node <skill-dir>/scripts/dev-loop-note.mjs watchdog-argv --repo <repo> --plan <plan-id>`
+   and run the returned `script`/`argv`; create/delete `watchdog.stop` with
+   `stop-file --op create|delete` (both commands in `state-schema.md`, section 4a).
+   The start is mandatory, not best effort: a
    missed or skipped start — including a skipped process step — is a process defect of
    this role, recorded in `log.md` as soon as noticed; a genuinely failed start degrades
    the cycle to the reactive protocol below. A watchdog completion (exit code + JSON

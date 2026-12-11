@@ -19,9 +19,11 @@ Otherwise reject with a reason. Shared command rules and notification formats �
 2. Do not launch new tasks. To active agents — a stop signal: finish the current step,
    commit WIP, stop. Stop timeout 2 minutes (configurable) → forced stop, event
    FORCED_STOP. Worktrees and uncommitted changes are preserved. Immediately create
-   `watchdog.stop` in `execution_dir` (`state-schema.md`, section 4a): the watchdog
-   exits on its first poll and consumes the file; its completion is recorded, not
-   waited on.
+   the stop file with
+   `node <skill-dir>/scripts/dev-loop-note.mjs stop-file --repo <repo> --plan <plan-id>
+   --op create` (`--exec-dir <execution_dir>` in a subagent context; `state-schema.md`,
+   section 4a): the watchdog exits on its first poll and consumes the file; its
+   completion is recorded, not waited on.
 3. Check: no pending Git operations, worktrees match state.yaml.
 4. Do not mutate task statuses. `paused_from` = current status.
 5. Status PAUSED, event PAUSED, notification: stopped tasks, preserved worktrees.

@@ -40,8 +40,12 @@ edges, the profile owns their mandatory extent (SKILL.md, section 3, rule 7).
 - Work in the conflicting task's task branch; `rebase` of the task branch on resolution
   is the single exception to the prohibition (`git-lifecycle.md`, section 7.3).
 - Run tests of the affected scope.
-- Append to `integration.md` and write `integration-s<seq>.progress.md`,
-  `integration-s<seq>.state.yaml` (`agent-contracts.md`, section 11) under `execution_dir`.
+- Append to `integration.md` and maintain `integration-s<seq>.progress.md` /
+  `integration-s<seq>.state.yaml` only through
+  `node <skill-dir>/scripts/dev-loop-note.mjs append --exec-dir <execution_dir>
+  --task <task-id> --stem integration --session <seq> ...` (`agent-contracts.md`,
+  section 11) under `execution_dir`. The canonical stem is `integration`; its report
+  `<stem>.md` is `integration.md`.
 
 ## Prohibitions
 

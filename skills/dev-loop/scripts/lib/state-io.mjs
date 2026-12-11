@@ -104,6 +104,16 @@ const MICRO_DESC = [
   scalar('branch'), scalar('worktree'),
 ];
 
+/**
+ * Micro-state status enumeration (agent-contracts.md, section 11). `stopped` is
+ * the final stop signal (pause/cancel), terminal like done/failed/blocked but
+ * without the report requirement (stage-3 plan, section 10.1).
+ */
+export const MICRO_STATUSES = Object.freeze([
+  'running', 'done', 'failed', 'blocked', 'stopped',
+]);
+const MICRO_STATUS_SET = new Set(MICRO_STATUSES);
+
 const DESCRIPTORS = {
   [KIND.STATE]: STATE_DESC,
   [KIND.BATCH]: BATCH_DESC,
@@ -269,13 +279,22 @@ function readBatch(doc) {
   };
 }
 
+function microStatusOf(field, key) {
+  const value = scalarOf(field, key);
+  if (value === null) return null;
+  if (typeof value !== 'string' || !MICRO_STATUS_SET.has(value)) {
+    malformed('bad_status', `"${key}" must be one of ${MICRO_STATUSES.join(' | ')}`);
+  }
+  return value;
+}
+
 function readMicro(doc) {
   const get = (key) => doc.root.entries.get(key);
   return {
     role: scalarOf(get('role'), 'role'),
     attempt: scalarOf(get('attempt'), 'attempt'),
     session: scalarOf(get('session'), 'session'),
-    status: scalarOf(get('status'), 'status'),
+    status: microStatusOf(get('status'), 'status'),
     current_step: scalarOf(get('current_step'), 'current_step'),
     last_heartbeat: scalarOf(get('last_heartbeat'), 'last_heartbeat'),
     iteration: scalarOf(get('iteration'), 'iteration'),

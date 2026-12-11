@@ -31,11 +31,14 @@ Otherwise reject. Shared command rules and notification formats — `index.md`.
    (PLANNED result = the cycle is parked). The status change is applied by
    `dev-loop-op.mjs transition --level loop --to <target>` (the `target_is_paused_from`
    / `blocked_origin_matches` / `unblock_loop` guards; a BLOCKED exit clears
-   `blocked_from` atomically). Remove a stale `watchdog.stop` if present
-   (resume after a forced stop of the previous process), then start the watchdog per
-   the Running rules (`state-schema.md`, section 4a; `roles/orchestrator.md`, 5a) —
-   only when the target status is RUNNING or GATE; a parked (PLANNED) result starts
-   no watchdog and no coder sessions.
+   `blocked_from` atomically). Remove a stale `watchdog.stop` if present with
+   `node <skill-dir>/scripts/dev-loop-note.mjs stop-file --repo <repo> --plan <plan-id>
+   --op delete` (resume after a forced stop of the previous process), then build the
+   watchdog start line with
+   `node <skill-dir>/scripts/dev-loop-note.mjs watchdog-argv --repo <repo> --plan <plan-id>`
+   and start it per the Running rules (`state-schema.md`, section 4a;
+   `roles/orchestrator.md`, 5a) — only when the target status is RUNNING or GATE; a
+   parked (PLANNED) result starts no watchdog and no coder sessions.
 4. Dev origin only — incomplete tasks: status RUNNING preserved, iteration preserved.
    New coder sessions, input — the full `coder-rN.md` of the current attempt (resume
    of the same attempt).

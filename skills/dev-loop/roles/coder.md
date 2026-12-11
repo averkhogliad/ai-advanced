@@ -35,14 +35,18 @@ profile owns their mandatory extent (SKILL.md, section 3, rule 7).
    (`agent-contracts.md`, section 11, rule 9 governs the first observable entries).
 5. Produce `coder-rN.md`: the work process and a mandatory `## Report` section
    (`agent-contracts.md`, section 4).
-6. Append to `coder-rN-s<seq>.progress.md` at each meaningful step and update
-   `coder-rN-s<seq>.state.yaml` (status, current step, heartbeat timestamp) — both under
-   `execution_dir`, not in the worktree. `<seq>` is the session seq for this attempt
-   (passed at launch). These are observability for the Orchestrator's liveness check;
-   they are not replay context.
+6. Maintain `coder-rN-s<seq>.progress.md` and `coder-rN-s<seq>.state.yaml` only through
+   `node <skill-dir>/scripts/dev-loop-note.mjs append --exec-dir <execution_dir>
+   --task <task-id> --stem coder-rN --session <seq> --step <step> --action <action>
+   [--artifacts <text>] [--status <status>]`: one call appends the progress line and
+   updates the micro-state with one stamp. Both live under `execution_dir`, not in the
+   worktree; `<seq>` is the session seq for this attempt (passed at launch). These are
+   observability for the Orchestrator's liveness check; they are not replay context.
+   A terminal `done | failed | blocked` is written only after the report file exists —
+   the command enforces the report guard.
 7. WIP commits in the task branch per the policy (`git-lifecycle.md`, section 3).
-8. On a stop signal: finish the current step, commit WIP, write the final state to
-   `coder-rN-s<seq>.state.yaml`, stop.
+8. On a stop signal: finish the current step, commit WIP, write the final status with
+   `append --status stopped`, stop.
 
 ## Confirmation protocol inside the Loop
 

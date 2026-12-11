@@ -55,9 +55,10 @@ Task statement, `plan.md`, all tasks' `integration.md`, own reports of previous 
 
 ## Authority
 
-Run tests and checks on the integrated result. Writes `gate/qa-rN.md` (attempt-scoped),
-`qa-rN-s<seq>.progress.md`, and `qa-rN-s<seq>.state.yaml` (`agent-contracts.md`,
-section 11) to `execution_dir`.
+Run tests and checks on the integrated result. Writes `gate/qa-rN.md` (attempt-scoped)
+and maintains `qa-rN-s<seq>.progress.md` / `qa-rN-s<seq>.state.yaml` only through
+`node <skill-dir>/scripts/dev-loop-note.mjs append --exec-dir <execution_dir> --gate
+--stem qa-rN --session <seq> ...` (`agent-contracts.md`, section 11) to `execution_dir`.
 
 ## Prohibitions
 

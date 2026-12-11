@@ -328,6 +328,55 @@ export function formatLoopLine(args) {
   return `${args.ts} | ${args.plan_id} | ${args.event} | ${args.detail}`;
 }
 
+function progressField(value, name) {
+  if (typeof value !== 'string') malformed('bad_field', `${name} must be a string`);
+  const trimmed = value.trim();
+  if (trimmed === '') malformed('bad_field', `${name} must not be empty`);
+  if (trimmed.includes('|') || /[\r\n\u2028\u2029]/.test(trimmed)) {
+    malformed('bad_field', `${name} must not contain "|" or a line break`);
+  }
+  return trimmed;
+}
+
+/**
+ * Build a session progress line `<ISO> | step | action | artifacts`
+ * (agent-contracts.md, section 11). New writes always use the canonical
+ * second-precision stamp. The field edges are trimmed; `artifacts` defaults
+ * to `-`. Contract: docs/plans/dev-loop-scripts-stage-3.md, section 3.1.
+ */
+export function formatProgressLine(args) {
+  if (!isPlainObject(args)) malformed('bad_input', 'formatProgressLine expects an object');
+  if (typeof args.ts !== 'string') malformed('bad_timestamp', 'a new progress stamp must be a string');
+  if (!assertTimestamp(args.ts).ts_canonical) {
+    malformed('bad_timestamp', `a new progress stamp must match ${TS_CANONICAL_RE.source}: ${args.ts}`);
+  }
+  const step = progressField(args.step, 'step');
+  const action = progressField(args.action, 'action');
+  const artifacts = args.artifacts === undefined || args.artifacts === null
+    ? '-' : progressField(args.artifacts, 'artifacts');
+  return `${args.ts} | ${step} | ${action} | ${artifacts}`;
+}
+
+/**
+ * Parse a session progress line. Tolerant read of the stamp: any ISO-8601 shape
+ * is accepted and `ts_canonical` tells whether it matches the write format.
+ * Exactly four `" | "`-separated fields; any field with an extra `|` is refused.
+ */
+export function parseProgressLine(line) {
+  if (typeof line !== 'string') malformed('bad_line', 'a progress line must be a string');
+  const raw = withoutCarriageReturn(line);
+  const parts = splitFields(raw, 3);
+  if (!parts) malformed('bad_line', `a progress line must have 4 " | "-separated fields: ${raw}`);
+  const stamp = assertTimestamp(parts[0]);
+  return {
+    ts: parts[0],
+    step: progressField(parts[1], 'step'),
+    action: progressField(parts[2], 'action'),
+    artifacts: parts[3] === '' ? '-' : progressField(parts[3], 'artifacts'),
+    ts_canonical: stamp.ts_canonical,
+  };
+}
+
 function detectEol(content) {
   if (!content || content.length === 0) return '\n';
   if (content.endsWith('\r\n')) return '\r\n';

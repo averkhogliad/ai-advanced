@@ -79,6 +79,14 @@ Rules:
   Planner is the exception: no iterations, no attempt number — its session files are
   `planner-s<seq>.progress.md` and `planner-s<seq>.state.yaml`; its authoritative
   output is `plan.md` (section 2).
+- The pair is maintained only through `scripts/dev-loop-note.mjs append`: one call
+  appends the progress line and updates the micro-state with one stamp. Orchestrator
+  passes `execution_dir`, the session seq, the stem and the zone
+  (`--task <task-id>` / `--gate` / `--planner`) at launch; the command derives the file
+  names and never accepts a path to an individual session file. `stopped` is a terminal
+  status written by `append --status stopped` on pause/cancel (no report guard). Any
+  status other than `running` — `done`, `failed`, `blocked`, `stopped` — means the
+  session is finished for the watchdog.
 - `seq` is a monotonic per-attempt session counter, 1-based. A new session (seq + 1) is
   opened on: initial launch of the attempt, infra-retry (`RUNNING→RUNNING`), resume
   after PAUSED, resume of an interrupted attempt. A new session writes its own progress
@@ -428,19 +436,26 @@ wake-up triggers the standard interrupted-session audit, never an automatic deci
 
 Rules:
 
-1. Start: entering RUNNING (cycle start or resume). `node <skill-dir>/scripts/watchdog.mjs
-   --dir <execution_dir> [--first-sec 300] [--timeout-min <budget.heartbeat_timeout_min>]
-   [--max-lifetime-sec 21600] [--stop-file <execution_dir>/watchdog.stop]` — defaults:
-   first heartbeat 300 s (the 120 s default produced systematic false positives during
-   heavy context loading), heartbeat timeout from `state.yaml`
-   (`budget.heartbeat_timeout_min`, fallback 7), poll 15 s, max lifetime 6 h. Starting
+1. Start: entering RUNNING (cycle start or resume). Build the start line with
+   `node <skill-dir>/scripts/dev-loop-note.mjs watchdog-argv --repo <repo> --plan <plan-id>
+   [--first-sec <n>] [--poll-sec <n>] [--max-lifetime-sec <n>]` and run the returned
+   `script`/`argv`; `--timeout-min` is taken from `budget.heartbeat_timeout_min`
+   (fallback 7). Defaults remain authoritative in `watchdog.mjs`: first heartbeat 300 s
+   (the 120 s default produced systematic false positives during heavy context loading),
+   heartbeat timeout from `state.yaml` (`budget.heartbeat_timeout_min`, fallback 7),
+   poll 15 s, max lifetime 6 h, stop file `<execution_dir>/watchdog.stop`. Starting
    the watchdog is a mandatory step of the RUNNING entry: a missed or skipped start —
    including a skipped process step — is an Orchestrator process defect and is recorded
    in `log.md` (detail of the next event) as soon as it is noticed. A genuinely failed
    start (node unavailable) degrades the cycle to the reactive protocol; the watchdog is
    never a prerequisite of the work, but its absence is never silent.
-2. The watchdog deletes `watchdog.stop` on read (its own only write). The stop file is a
-   signal, not a cycle state change.
+2. The stop file is managed by
+   `node <skill-dir>/scripts/dev-loop-note.mjs stop-file --repo <repo> --plan <plan-id>
+   --op create|delete` (or `--exec-dir <execution_dir>`): `create` is idempotent
+   (`already: true` when present), `delete` is idempotent (`deleted: false` when absent).
+   The Orchestrator creates it on pause/cancel; the watchdog deletes it on read (its own
+   only write); resume removes a stale file before starting the watchdog. Ownership is
+   unchanged: the stop file is a signal, not a cycle state change.
 3. GATE runs under the same watchdog: gate sessions carry dispatch records
    (`agent-contracts.md`, section 12, rule 2).
 4. Dispatch records are written (or refreshed) by Orchestrator at every session launch —

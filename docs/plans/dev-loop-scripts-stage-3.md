@@ -1,6 +1,6 @@
 # План этапа 3 — Session-note (dev-loop-note.mjs)
 
-- status: draft
+- status: approved (2026-12-11)
 - date: 2026-12-10
 - role: senior-developer, specialization: backend
 - master-план: `docs/plans/dev-loop-scripts-plan.md` (этап 3 в таблице §5 «Session-note»; каталог операций §3 п.3 и п.8 «мелочь»; решения Д1–Д4; сквозные правила §6)
@@ -467,3 +467,63 @@ session-файлов; ручные штампы `utc-now` упоминаются
     ручных инструкций.
 11. **Отчёт и передача на приёмку**: фикстуры, решения ОВ, статус master §5a;
     деплой-синк `.agents` — вне этапа (ОВ-Н7).
+
+## 10. Финальные решения open-questions 2026-12-11 (приоритет над §3–§9)
+
+Источник: `docs/plans/dev-loop-scripts-open-questions.md`, решения 8, 9 и раздел
+«Правки, которые эти решения вносят в планы/доки». Где §3–§9 противоречат этому
+разделу — действует §10.
+
+### 10.1 Статус `stopped`
+
+- Micro-state enum: `running | done | failed | blocked | stopped`.
+- `dev-loop-note.mjs append --status stopped` — легальная финальная запись
+  stop-сигнала (pause/cancel); report-guard rule 8 для `stopped` не применяется.
+- `stopped` — терминальный для `session_closed`: повторный append в ту же пару
+  файлов → 2 `session_closed`; новый seq — новая пара.
+- Stage 0 `state-io` micro-дескриптор аддитивно принимает `stopped`.
+- Watchdog уже считает «не running = завершена»; правило документируется в
+  `agent-contracts` §11 / `state-schema` §1, код watchdog не меняется.
+- ОВ-Н2 default «финальная запись = running + step stopped» заменён на
+  `--status stopped`.
+
+### 10.2 Стем `integration`
+
+- Канонический стем Integration Agent — `integration`; файл отчёта —
+  `<stem>.md` = `integration.md`; зона `--task <id>`.
+- `agent-contracts` §11, `roles/integration-agent.md`, `roles/orchestrator.md`
+  launch-контракт фиксируют `integration`.
+- CLI остаётся прозрачным для валидных стемов; специальной ветки `integration`
+  не требуется (report-guard уже `<stem>.md`).
+
+### 10.3 Подтверждённые H4–H6
+
+- H4: `--worktree/--branch` — инертные записываемые значения.
+- H5: `null` в micro-state без комментария.
+- H6: progress-примитивы (`formatProgressLine`/`parseProgressLine`) — в
+  `lib/journal.mjs`, фикстуры — в note-smoke.
+
+### 10.4 Executor specialization
+
+- Решение 10 уже применено в этапе 2; stage 3 не вводит домен-полей и
+  domain-валидации.
+
+### 10.5 DoD-добавление
+
+- Smoke: `--status stopped` (create/update), повторный append → `session_closed`,
+  watchdog-argv/поведение не меняются; `integration` stem/report-guard.
+- Stage 0/1/2 smoke зелёные после аддитивного enum-расширения.
+
+## 11. Приёмка (2026-12-11)
+
+- Статус: approved. Note smoke 133/133; регресс op 188/188, WAL 131/131,
+  state-io 150/150, journal 106/106, fs 68/68, watchdog 10/10.
+- Независимое ревью: PASS без BLOCKING/MAJOR. Проверены §6 (1–11) + §10.5:
+  heartbeat, rule 8, `stopped`, `session_closed`, future-stamp, dispatch-кросс-чек,
+  planner, stop-file, watchdog-argv, arg-surface, CRLF/BOM, `integration` stem.
+- §10 решения применены: enum `stopped`, `integration` stem, H4–H6.
+- Известные MINOR/INFO follow-up: F1 (prototype-имена в arg-surface: `toString` →
+  exit 3, `constructor x` молча принят), F2 (нестроковый `last_heartbeat` не
+  флагуется), F3 (`cancel.md` всё ещё пишет `watchdog.stop` напрямую), F4
+  (`agent-contracts` §12 dispatch stem без integration-исключения), F5 (§11 не
+  фиксирует create-only инертные флаги). Не блокируют этап 4.

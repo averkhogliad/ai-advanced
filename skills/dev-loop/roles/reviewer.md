@@ -56,9 +56,11 @@ mandatory extent (SKILL.md, section 3, rule 7).
 ## Authority
 
 Sets Severity and the blocker category; the verdict is mandatory and final within its
-scope. Writes `reviewer-rN.md` (attempt-scoped), `reviewer-rN-s<seq>.progress.md`, and
-`reviewer-rN-s<seq>.state.yaml` (`agent-contracts.md`, section 11) to `execution_dir`;
-this is the only write outside the read-only working directory.
+scope. Writes `reviewer-rN.md` (attempt-scoped) and maintains
+`reviewer-rN-s<seq>.progress.md` / `reviewer-rN-s<seq>.state.yaml` only through
+`node <skill-dir>/scripts/dev-loop-note.mjs append --exec-dir <execution_dir> --gate
+--stem reviewer-rN --session <seq> ...` (`agent-contracts.md`, section 11) to
+`execution_dir`; this is the only write outside the read-only working directory.
 
 ## Prohibitions
 

@@ -334,18 +334,31 @@ under `execution_dir`:
   `<ISO-8601> | step | action | artifacts`.
 - `<role>-rN-s<seq>.state.yaml` — micro-state, updated on each step (heartbeat):
 
+Both files are maintained only through
+`node <skill-dir>/scripts/dev-loop-note.mjs append`: one call appends the progress line
+and updates the micro-state with one stamp. Addressing is
+`--exec-dir <absolute execution_dir>` (a subagent session) or
+`--repo <repo> --plan <plan-id>` (Orchestrator); the zone is exactly one of
+`--task <task-id>`, `--gate`, `--planner`. Direct editing of the pair is not a
+contract-conforming write.
+
 Planner is the exception: its authoritative output is the current `plan.md`, its
 session files carry no attempt number (`planner-s<seq>.progress.md`,
 `planner-s<seq>.state.yaml`) — the Planner session has no iterations. These files
 exist only for a Planner child session: the in-session Planner duty of the
 `PLANNING` stage does not write them (`../SKILL.md`, section 7; section 14,
-rule 4).
+rule 4). A Planner child session uses `--planner` with stem `planner`; the command
+omits attempt/iteration/branch/worktree.
+
+The Integration Agent's canonical stem is `integration`: its report is
+`integration.md`, its zone is `--task <task-id>`, and its session files are
+`integration-s<seq>.progress.md` and `integration-s<seq>.state.yaml`.
 
 ```yaml
 role: coder
 attempt: r2
 session: 1
-status: running        # running | done | failed | blocked
+status: running        # running | done | failed | blocked | stopped
 current_step: <short>
 last_heartbeat: <ISO-8601>
 iteration: 2
@@ -358,7 +371,9 @@ seq is recorded in `state.yaml` (`tasks[].session`).
 
 Rules:
 
-1. Written to `execution_dir`, never into the worktree.
+1. Written to `execution_dir`, never into the worktree. The path comes from the launch
+   contract (`--exec-dir`) or is derived from `--repo --plan`; the command never accepts
+   a path to an individual session file.
 2. Observability only — not replay context (section 3). The authoritative output is the
    attempt-scoped `<role>-rN.md` report.
 3. Orchestrator reads `*-rN-s<active-seq>.state.yaml` for liveness: staleness is
@@ -368,39 +383,51 @@ Rules:
    Staleness beyond `budget.heartbeat_timeout_min` is grounds for an infra-retry with
    evidence (`state-machine.md`, section 5.2); the stamp value itself is report
    evidence for comparisons only. The previous session's state file is
-   preserved as the evidence of the failure.
-4. On stop (pause/cancel) the agent writes the final `status` to its session state file
-   before stopping.
-5. The agent does not edit these files for other attempts, other sessions, or other
-   roles.
+   preserved as the evidence of the failure. Every `append` call moves the mtime of both
+   files of the pair, so a live session cannot look stale while it keeps beating.
+4. On stop (pause/cancel) the agent writes the final `status: stopped` to its session
+   state file with `append --status stopped` before stopping; the report guard of rule 8
+   does not apply to `stopped`.
+5. A session writes only its own pair. The command refuses `foreign_session` (the
+   dispatch record contradicts the session), `session_closed` (the pair already carries a
+   terminal status; a new seq is a new pair) and `session_mismatch` (the file's `session:`
+   differs from `--session`). A refusal is a blocker: never work around it by editing the
+   pair directly.
 6. Every timestamp in progress/state files is taken from the actual system clock at the
    moment of the write, in ISO-8601 UTC with the `Z` suffix (`YYYY-MM-DDTHH:mm:ssZ`,
-   "UTC protocol"). Generating the stamp with one of the prescribed commands
-   (`state-schema.md`, section 4, Timestamp protocol) is mandatory; any other format —
-   offsets (`+03:00`), placeholder values, a time estimated or copied from memory — is a
-   contract defect: the defect gets recorded (remark in the report / wake-audit note), it
-   is never silently rewritten. A stamp more than 2 hours in the future relative to the
-   system clock is the same defect (it masks the real heartbeat age in elapsed/stale
-   computations): record it in the session's report or the wake-audit note; never
-   silently rewrite.
+   "UTC protocol"). The command generates the stamp from `utc-now.mjs` inside the same
+   call; manual `utc-now.mjs` remains the requirement for non-session consumers (WAL and
+   Orchestrator documents). A stamp in existing history that is non-canonical (an offset,
+   a placeholder, a format outside `YYYY-MM-DDTHH:mm:ssZ`/offset form) or more than 2
+   hours in the future relative to the system clock is a contract defect: the command
+   returns it in `stamp_flags` (`stamp_non_canonical` / `stamp_future`), and the agent
+   records it in the report or the wake-audit note. History stamps in the progress log
+   are never rewritten; replacing the live `last_heartbeat` with a fresh valid stamp is
+   the normal heartbeat update, not a silent rewrite of evidence.
 7. A session that ended without the stop signal (Aborted, hang, harness failure) leaves
    its files as-is: the stale `last_heartbeat` is the incident evidence for
    `SESSION_INTERRUPTED`; rewriting or "completing" the files of a dead session is
-   prohibited.
-8. A terminal `status` (`done | failed | blocked`) in the micro-state is written only in
-   the same step after (or together with) the authoritative report file `<role>-rN.md`
-   exists. A state file carrying a terminal status without the report file on disk is a
+   prohibited. A terminal status closes the pair: further appends to it are refused with
+   `session_closed`.
+8. A terminal `status` (`done | failed | blocked`) in the micro-state is written only via
+   `append --status ...` in the same step after (or together with) the authoritative
+   report file `<stem>.md` (`plan.md` for Planner) exists; the command checks the file and
+   refuses `report_missing` before any write. `stopped` is also terminal but requires no
+   report. A state file carrying a terminal status without the report file on disk is a
    contract defect of that session; in the wake audit the session is not finished — the
    audit rules by facts (`state-machine.md`, section 5.2), never by the state file's
-   claim.
-9. A session writes its first progress/state entries within the first minutes of its
-   run, before any build, full test run, or other multi-minute step; entering a
-   long-running command without a preceding state entry is prohibited. A dispatch
-   followed by silence until the first heavy step is the "first heartbeat missing"
-   failure mode (`scripts/watchdog.mjs`).
+   claim. After a partial failure (state written, progress line missing) a retry on the
+   same seq is refused with `session_closed`: the state snapshot carries the terminal
+   truth, and the missing progress line is incident evidence, not a data defect.
+9. A session's first beat is its first `append` call: it writes the first progress/state
+   entries within the first minutes of the run, before any build, full test run, or other
+   multi-minute step; entering a long-running command without a preceding state entry is
+   prohibited. A dispatch followed by silence until the first heavy step is the "first
+   heartbeat missing" failure mode (`scripts/watchdog.mjs`).
 10. A session writes only inside its own zone: the task worktree and, for reports,
-    progress and state, `execution_dir`. It never deletes outside that zone and never
-    runs `git clean`, `git reset --hard` or a recursive delete command
+    progress and state, `execution_dir`. The zone is selected by `--task`, `--gate` or
+    `--planner`; no free path is accepted. The session never deletes outside that zone
+    and never runs `git clean`, `git reset --hard` or a recursive delete command
     (`git-lifecycle.md`, section 7, rule 8). A destructive action outside the zone is
     a Blocker with a user decision, never an autonomous step.
 
