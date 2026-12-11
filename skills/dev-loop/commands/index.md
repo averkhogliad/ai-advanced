@@ -60,11 +60,25 @@ the bare `dev-loop <task-statement>` form is `exec`.
 
 ## Notification format
 
+The full notification text is rendered by
+`node <skill-dir>/scripts/dev-loop-report.mjs notify --event <EVENT>
+--plan <plan-id> | --batch <batch-id> --status <STATUS> --line <essence>...
+[--action-required <text>] [--with-progress] [--eta]` (read-only; rendered text on
+stdout). The first header field is the plan-id; for `BATCH_*` / `ITEM_*` events it is
+the batch-id. The agent passes 1–3 essence lines and the facts; it does not compose the
+header or the default `Action required` line by hand.
+
 ```text
-LOOP <plan-id> | <status> | <EVENT>
+LOOP <plan-id|batch-id> | <status> | <EVENT>
 <essence, 1–3 lines>
 Action required: <no | what is required from the user>
 ```
+
+`--action-required` replaces the default with the concrete requirement (for example
+`TASK_BLOCKED`: "yes on PLAN/EXTERNAL" → what exactly must be decided).
+`--with-progress` appends the progress table (`dev-loop-report.mjs progress-table`);
+`--eta` appends the next-auto-audit ETA (thresholds `poll_interval_sec` /
+`max_poll_lifetime_min`, `../references/state-schema.md`, section 3a).
 
 ## Mandatory notification events
 
@@ -75,7 +89,7 @@ Action required: <no | what is required from the user>
 | PLAN_READY | plan shown: subtasks, dependencies, parallelization | in `/dev-loop plan`: yes — the cycle is parked; `/dev-loop exec <plan-id>` to run or leave parked. In `/dev-loop exec`: no, informational (RUNNING follows) |
 | PLAN_BASE_SHIFT | exec continuation: base-branch shift resolved — meta-only drift auto re-fixed, or plan verification passed and `plan_base` re-fixed | no, informational |
 | TASK_STARTED | a subagent starts a task: task id, role/specialization, attempt, session | no, informational |
-| ATTEMPT_COMPLETE | an attempt finishes: task id, role, outcome (`done|failed|blocked`), brief of what was done | no, informational |
+| ATTEMPT_COMPLETE | an attempt finishes: task id, role, outcome (`done\|failed\|blocked`), brief of what was done | no, informational |
 | TASK_BLOCKED | task BLOCKED: category, what to decide | yes on PLAN/EXTERNAL |
 | LOOP_BLOCKED | no executable tasks, list of blockers | yes |
 | GATE_RESULT | Gate QA and Gate Reviewer verdicts, round | yes on remarks |
@@ -90,6 +104,11 @@ Action required: <no | what is required from the user>
 | BATCH_PAUSED / BATCH_RESUMED | batch state, queue position | no |
 | BATCH_COMPLETED | batch finished: per-item results (base commit / PR / blocker), totals | no |
 | BATCH_CANCELLED | preserved state, items, branches | no |
+
+The table is the data of `scripts/lib/render.mjs` `EVENT_MAP`: the default
+`Action required` column is returned by the command verbatim; `--action-required`
+overrides it. The list is closed — a new event is one delivery: this table plus
+`EVENT_MAP` (and the WAL journal list when the event is written to a journal).
 
 `TASK_STARTED` and `ATTEMPT_COMPLETE` are per-task, informational. They accompany the
 progress table (`../roles/orchestrator.md`, responsibility 10) on each dispatch and each

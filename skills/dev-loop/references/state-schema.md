@@ -257,6 +257,8 @@ integration:
   remote: origin           # pr only; the remote for the working-branch push
 batch:
   on_item_failure: continue   # continue | stop; default continue (batch-schema.md, section 5)
+poll_interval_sec: 75       # active-audit cadence of STEP_02, seconds; default in config.defaults.yaml
+max_poll_lifetime_min: 25   # total active-phase poll window, minutes; default in config.defaults.yaml
 git:
   branches:
     working: "exec/{{plan-id}}"
@@ -279,6 +281,13 @@ and `{{iteration}}`; the resolved names pass git ref-format. An unknown placehol
 a failed validation is a rejection of the cycle creation, not a fallback. Commit
 templates govern the subject only; the commit body stays normative
 (`git-lifecycle.md`, sections 4 and 8).
+
+Active-audit thresholds: `poll_interval_sec` (default 75) and
+`max_poll_lifetime_min` (default 25) are top-level keys of this file; their defaults
+are owned by `config.defaults.yaml`. `scripts/dev-loop-report.mjs` reads exactly these
+two keys for the ETA block of `notify --eta` and `exec-rejected`; the per-call flags
+`--poll-sec` / `--poll-cap-min` override them. The values are process tuning
+(`workflows/dev-loop.md`, STEP_02), not planning parameters.
 
 Worktrees base (`git.worktrees_root`): `null` (default) — the platform temp location
 `<temp>/dev-loop` (Windows — `%TEMP%\dev-loop`, POSIX — `/tmp/dev-loop`; a per-harness

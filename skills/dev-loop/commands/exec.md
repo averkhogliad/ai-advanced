@@ -82,18 +82,20 @@ step 2 is not performed.
 
 A repeat `/dev-loop exec` while a cycle is RUNNING is correct behavior (the
 lane is single) — but it must NOT read as "again no answer". The notification
-is mandatory and explicit:
+is mandatory and explicit. The text is rendered by
+`node <skill-dir>/scripts/dev-loop-report.mjs exec-rejected --plan <plan-id> [--no-eta]`:
+the header and body interpolate the lane-holder status, the progress table is included
+always, and the ETA block is included only when at least one RUNNING task has a live
+session (`--no-eta` removes it).
 
 ```text
-LOOP <plan-id> | RUNNING | EXEC_REJECTED
-/dev-loop exec отклонён: dev-lane занят циклом <plan-id> (RUNNING). Повторный exec
+LOOP <plan-id> | <status> | EXEC_REJECTED
+/dev-loop exec отклонён: dev-lane занят циклом <plan-id> (<status>). Повторный exec
 не создаёт второй цикл и ничего не запускает; текущий цикл уже выполняется.
 Для отчёта: /dev-loop status. Результаты текущих задач придут автоматически
 (следующий автоаудит — см. ETA ниже).
 Action required: no
 ```
 
-Include the current progress table and, when children are running, an honest ETA
-of the next auto-audit (the poll interval, `workflows/dev-loop.md`, STEP_02).
 This is the user-visible difference between "silence" and "the cycle is
 already working".

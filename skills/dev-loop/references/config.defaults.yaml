@@ -29,3 +29,8 @@ providers:
   openspec:
     version: ~2.0          # openspec CLI pin
     schema: spec-driven    # workflow schema for openspec changes
+
+# Active-audit thresholds of the RUNNING phase (workflows/dev-loop.md, STEP_02;
+# rendered by scripts/dev-loop-report.mjs in the ETA block of notify/exec-rejected).
+poll_interval_sec: 75       # poll cadence, seconds
+max_poll_lifetime_min: 25   # total active-phase poll window, minutes

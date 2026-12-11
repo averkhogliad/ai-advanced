@@ -83,6 +83,10 @@ The dispatch loop is explicit: STEP_01 → STEP_02 repeat until an exit conditio
      (`agent-contracts.md`, section 3).
   4. Write the dispatch record (`agent-contracts.md`, section 12, rule 2) and, at
      workflow entry, start the watchdog (`state-schema.md`, section 4a; `roles/orchestrator.md`, 5a).
+     Send `TASK_STARTED` through
+     `node <skill-dir>/scripts/dev-loop-report.mjs notify --event TASK_STARTED
+     --repo <repo> --plan <plan-id> --status RUNNING --line <task facts> --with-progress`
+     (the essence lines are the agent's arguments).
 - Check: every transition by the operation guard/WAL; the branch and worktree exist;
   `task.md` is created; the dispatch record exists; after a crash between dispatch
   calls the round is recomputed by `dispatch-plan` (a partial promote/launch is visible
@@ -125,9 +129,10 @@ The dispatch loop is explicit: STEP_01 → STEP_02 repeat until an exit conditio
      (`state-schema.md`, section 4b) and run the INFRA_RETRY routing (4);
      on rejection, record the false positive through `dev-loop-wal.mjs append` and
      continue.
-  4. Pause `poll_interval_sec` (default 75; tuning, not planning) through the
-     wait primitive; cap the total poll window at `max_poll_lifetime_min`
-     (default 25). On cap — update the in-flight state in `state.yaml` through
+  4. Pause `poll_interval_sec` (`dev-loop/config.yaml`; default 75 in
+     `config.defaults.yaml`; tuning, not planning) through the wait primitive; cap the
+     total poll window at `max_poll_lifetime_min` (default 25). On cap — update the
+     in-flight state in `state.yaml` through
      `dev-loop-wal.mjs apply-state`, delete `command-launch.marker` with
      `dev-loop-wal.mjs marker --op delete` (a deliberate suspension is not a silent death;
      `state-schema.md`, section 4c), leave `pending-restart.json` as the
@@ -136,6 +141,10 @@ The dispatch loop is explicit: STEP_01 → STEP_02 repeat until an exit conditio
      re-enters at Preconditions, step 0, and applies the pending restart.
 - Classification and handling of a finished session (the transition is applied by
   `dev-loop-op.mjs transition`; the evidence is the attempt's report file):
+  after the classification, send `ATTEMPT_COMPLETE` through
+  `node <skill-dir>/scripts/dev-loop-report.mjs notify --event ATTEMPT_COMPLETE
+  --repo <repo> --plan <plan-id> --status RUNNING --line <task id, role, outcome, brief>
+  --with-progress` (the brief comes from the Report, not a log dump).
   Before classifying a Coder Report, run `node scripts/dev-loop-op.mjs report-check
   --repo <repo> --plan <plan-id> --role coder --task <ID> --iteration <N>`. Items 1-3
   apply only at `valid:true`; `valid:false` or `present:false` is recorded as not
@@ -231,8 +240,10 @@ The dispatch loop is explicit: STEP_01 → STEP_02 repeat until an exit conditio
 - Actions:
   1. Blocker into `state.yaml` through
      `dev-loop-wal.mjs apply-state --append blockers --event BLOCKER_REPORTED`,
-     TASK_BLOCKED notification
-     (Action required on PLAN/EXTERNAL).
+     then the `TASK_BLOCKED` notification through
+     `dev-loop-report.mjs notify --event TASK_BLOCKED --repo <repo> --plan <plan-id>
+     --status <cycle status> --line <category, what to decide>` (Action required on
+     PLAN/EXTERNAL; `--action-required` states the concrete decision).
   2. PLAN within Planner authority: plan vN+1 by the protocol (`state-schema.md`,
      section 2). Affected tasks: stop the agent sessions (stop protocol), transition to
      REWORK with the rewritten `task.md`; staged changes are reset. DONE is not
@@ -248,7 +259,9 @@ The dispatch loop is explicit: STEP_01 → STEP_02 repeat until an exit conditio
 - Actions: apply `transition --plan <plan-id> --level loop --to BLOCKED --clause no_executable` (guard
   `no_executable` requires every incomplete task BLOCKED and no RUNNING task; the loop
   blocker is recorded first and `blocked_from` is written atomically), event,
-  LOOP_BLOCKED notification with the list of blockers (Action required). Tasks with
+  `LOOP_BLOCKED` notification with the list of blockers through
+  `dev-loop-report.mjs notify --event LOOP_BLOCKED --repo <repo> --plan <plan-id>
+  --status BLOCKED --line <blockers>` (Action required). Tasks with
   status RUNNING are suspended by the cycle-status rules; task statuses are not mutated.
 - Exit: `/dev-loop resume` after blockers are cleared (UNBLOCK events); `resume-target`
   resolves the origin and `transition --plan <plan-id> --level loop --to RUNNING --clause default`
@@ -281,9 +294,12 @@ The dispatch loop is explicit: STEP_01 → STEP_02 repeat until an exit conditio
   `base_branch`, run the full verification suite on the staged state, commit into
   `base_branch` only on green. On a conflict or red tests finalization is recorded
   as a failed `GIT_OP`, the staged state is reset, and the escalation is routed as a
-  PLAN/EXTERNAL block outside the cycle; it never rewrites history. Final COMPLETED
-  notification: working branch, task commits, gate round, and the `base_branch`
-  commit after finalization (if performed). Terminal state. Remaining temporary
+  PLAN/EXTERNAL block outside the cycle; it never rewrites history. Final
+  `COMPLETED` notification through
+  `dev-loop-report.mjs notify --event COMPLETED --repo <repo> --plan <plan-id>
+  --status COMPLETED --line <working branch, task commits, gate round, base-branch result>`
+  (working branch, task commits, gate round, and the `base_branch` commit after
+  finalization, if performed). Terminal state. Remaining temporary
   resources: task branches and worktrees of DONE tasks were deleted at STEP_05.6;
   the working branch and `.execution/` are preserved.
 
@@ -296,8 +312,9 @@ The dispatch loop is explicit: STEP_01 → STEP_02 repeat until an exit conditio
      the plan (vN+1, PLAN_UPDATED, traceability to the original requirements). MINOR/INFO
      do not generate tasks.
   2. Status GATE → RUNNING: `transition --plan <plan-id> --level loop --to RUNNING --clause follow_up
-     --evidence <PLAN_UPDATED event:<id>>`; GATE_RESULT notification: remarks, created
-     follow-up tasks.
+     --evidence <PLAN_UPDATED event:<id>>`; `GATE_RESULT` notification through
+     `dev-loop-report.mjs notify --event GATE_RESULT --repo <repo> --plan <plan-id>
+     --status RUNNING --line <remarks, follow-up tasks>` (remarks, created follow-up tasks).
   3. Follow-up tasks go through the full cycle STEP_01–STEP_06.
   4. After their DONE → a new full Gate (STEP_08): every round checks the entire
      integrated result.

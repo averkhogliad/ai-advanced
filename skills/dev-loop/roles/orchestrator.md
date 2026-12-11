@@ -111,12 +111,20 @@ mandatory extent (SKILL.md, section 3, rule 7).
    per-task `TASK_STARTED` (task id, competence/domain, attempt, session) and
    `ATTEMPT_COMPLETE` (task id, role, outcome `done|failed|blocked`, a brief of what was
    done — taken from the Report's "What was implemented" / verdict, not a raw log dump).
+   The full notification text is rendered by
+   `node <skill-dir>/scripts/dev-loop-report.mjs notify --event <EVENT>
+   --plan <plan-id>|--batch <batch-id> --status <STATUS> --line <essence>...`
+   (1–3 essence lines are the agent's arguments; the header and the default
+   `Action required` come from the event map). `--action-required` supplies the concrete
+   requirement; `--with-progress` appends the progress table.
 10. Progress display to the user: a task table — ID, status, iteration, session, agent,
     `current_step`, `last_heartbeat` — sourced from `state.yaml` and the active
-    session's `*-rN-s<seq>.state.yaml`. Render it on each dispatch, on each attempt
-    completion, and on `/dev-loop status`. If the harness supports a live/interactive display,
-    use it; otherwise print a markdown snapshot. The table is a snapshot, not a
-    substitute for `log.md`.
+    session's `*-rN-s<seq>.state.yaml`. The table is rendered by
+    `node <skill-dir>/scripts/dev-loop-report.mjs progress-table --repo <repo>
+    --plan <plan-id> [--task <id>]...`; print its stdout on each dispatch, on each
+    attempt completion, and on `/dev-loop status`. If the harness supports a
+    live/interactive display, use it; otherwise print the markdown snapshot. The table
+    is a snapshot, not a substitute for `log.md`.
 11. Batch lifecycle (`../commands/batch.md`, `../workflows/batch-loop.md`,
     `../references/batch-schema.md`): queue snapshot into `.execution/batch.yaml`,
     one item cycle at a time, per-item finalization into the base branch before the

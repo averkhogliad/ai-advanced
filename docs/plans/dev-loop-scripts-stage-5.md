@@ -1,6 +1,6 @@
 # План этапа 5 — Статус/уведомления (dev-loop-report.mjs)
 
-- status: draft
+- status: approved (2026-12-11)
 - date: 2026-12-10
 - role: senior-developer, specialization: backend
 - master-план: `docs/plans/dev-loop-scripts-plan.md` (этап 5 в таблице §5; решения Д1–Д4, §4 «Форматтеры: полный текст уведомлений генерирует скрипт», сквозные правила §6)
@@ -552,3 +552,63 @@ ok: no violations | violations: <join '; '> | (<reason> — spawn refusal/оши
 скоупа инициатиты**, только в backlog. Кандидат при будущей приёмке надстройки — блок
 «тайм-линия: работа/idle» в выводе `status` из gap-анализа `loop-log.md` (разрывы между
 событиями против активных сессий). Состав этапа 5 настоящим дополнением не меняется.
+
+## 12. Финальные решения open-questions 2026-12-11 (приоритет над §2–§11)
+
+Источник: `docs/plans/dev-loop-scripts-open-questions.md`, решения 18, 29 и раздел
+«Правки, которые эти решения вносят в планы/доки». Где §2–§11 противоречат §12 —
+действует §12.
+
+### 12.1 ETA-ключи в config
+
+- `poll_interval_sec` (default 75) и `max_poll_lifetime_min` (default 25) — ключи
+  `<repo>/dev-loop/config.yaml`, дефолты в `references/config.defaults.yaml`.
+- `dev-loop-report.mjs` читает project-config (узкий yaml-map; kind `'config'`
+  полностью появится в этапе 7; здесь — только эти два ключа + defaults).
+- Константы 75/25 остаются fallback-дефолтами, но источник — config, не хардкод
+  рендера. `state-schema` §3a дополняется описанием ключей.
+- `--poll-sec`/`--poll-cap-min` — по-прежнему override.
+
+### 12.2 ITEM_RE
+
+- `lib/render.mjs` экспортирует `ITEM_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/`
+  для batch/item id (batch-schema §1: `CH-101`); plan-id — strict lowercase
+  `assertId`.
+- Этап 7 переиспользует эту константу, не дублирует.
+
+### 12.3 LOOP-заголовок batch-событий
+
+- `LOOP <plan-id|batch-id> | <status> | <EVENT>`: для `BATCH_*`/`ITEM_*` первое
+  поле — batch-id; `commands/index.md` фиксирует формулировку.
+- `--batch` + `--plan` для `ITEM_*` с `--with-progress` — допустимо (ОВ-Я11).
+
+### 12.4 Остальные решения
+
+- `--layout json` не вводится (ОВ-Я3); успех — текст, отказ — одна JSON-строка.
+- `status` без `--plan` при >1 lane-holder → 2 `lane_ambiguous` (ОВ-Я4).
+- EXEC_REJECTED body — интерполяция `(<status>)` (ОВ-Я5); fs-check — строка +
+  exit 0 (ОВ-Я6); полный cycle-блок в batch (ОВ-Я7); `(unreadable)` для битого
+  архива (ОВ-Я8); `Action required` verbatim (ОВ-Я9).
+- `stopped`/`dispatch_checked:false` — из этапа 3; `integration` stem не меняется.
+
+### 12.5 DoD-добавление
+
+- Smoke: ETA из config (override/defaults), `ITEM_RE` (CH-101/plan-id), LOOP
+  batch-заголовок, все 23 события, status fixtures 1–6, read-only.
+- `dev-loop-wal.smoke` зелёный после extract `lib/index-io.mjs`; stage 0–4 smoke
+  зелёные.
+
+## 13. Приёмка (2026-12-11)
+
+- Статус: approved. Report smoke 102/102; регресс op 227/227, note 133/133,
+  WAL 131/131, state-io 150/150, journal 106/106, report-parse 62/62, fs 68/68,
+  watchdog 10/10.
+- Независимое ревью: PASS после fix-раунда. Закрыты F1–F7: lane origin для
+  `BLOCKED`, пустой `--status`, stale micro у DONE/BLOCKED, git spawn errors,
+  независимая EVENT_MAP ↔ doc-таблица, assertion gaps, `status.md` wording.
+- §12 решения применены: ETA-ключи config 75/25, `ITEM_RE`, LOOP batch-id,
+  read-only status/notify, все 23 события.
+- Известные MINOR/INFO follow-up: N1 (status молча теряет BLOCKED с нечитаемым
+  state), N2 (newline в state.status ломает LOOP-заголовок), N3 (non-repo
+  определяется по English stderr), N4 (smoke-матрицы F1–F4 неполны), плюс INFO
+  по planning-lane в status. Не блокируют этап 6.

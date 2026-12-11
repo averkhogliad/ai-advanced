@@ -41,6 +41,7 @@ import {
   parseLogLine, validateLog, nextEventId,
   formatLogLine, formatLoopLine, appendLine,
 } from './lib/journal.mjs';
+import { parseIndexDoc, formatIndexLine } from './lib/index-io.mjs';
 
 const ID_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const TASK_ID_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
@@ -1645,60 +1646,10 @@ function cmdMarker(a, ctx) {
 
 // --- commands: index -----------------------------------------------------------
 
-function splitRawLines(text) {
-  const out = [];
-  if (text === '') return out;
-  let start = 0;
-  for (let i = 0; i < text.length; i++) {
-    if (text[i] !== '\n') continue;
-    let end = i;
-    let eol = '\n';
-    if (end > start && text[end - 1] === '\r') {
-      end--;
-      eol = '\r\n';
-    }
-    out.push({ text: text.slice(start, end), eol });
-    start = i + 1;
-  }
-  if (start < text.length) out.push({ text: text.slice(start), eol: '' });
-  return out;
-}
-
-function parseIndexLine(line) {
-  const parts = [];
-  let rest = line;
-  for (let i = 0; i < 4; i++) {
-    const index = rest.indexOf('|');
-    if (index < 0) malformed('bad_line', `index.md line must have 5 fields: ${line}`);
-    parts.push(rest.slice(0, index).trim());
-    rest = rest.slice(index + 1);
-  }
-  const next = rest.indexOf('|');
-  if (next < 0) {
-    parts.push(rest.trim());
-    return { fields: parts, tail: '' };
-  }
-  const completedRaw = rest.slice(0, next);
-  parts.push(completedRaw.trim());
-  const trailing = completedRaw.slice(completedRaw.trimEnd().length);
-  return { fields: parts, tail: trailing + rest.slice(next) };
-}
-
 function readIndex(file) {
   const text = readText(file, { allowMissing: true });
   if (text === null) return { text: null, rawLines: [], lines: [] };
-  const rawLines = splitRawLines(text);
-  const lines = [];
-  for (const rawLine of rawLines) {
-    if (rawLine.text.trim() === '') continue;
-    const parsed = parseIndexLine(rawLine.text);
-    lines.push({ ...parsed, raw: rawLine });
-  }
-  return { text, rawLines, lines };
-}
-
-function renderIndexLine(fields, tail) {
-  return `${fields[0]} | ${fields[1]} | ${fields[2]} | ${fields[3]} | ${fields[4]}${tail}`;
+  return parseIndexDoc(text);
 }
 
 function assertFieldValue(value, name) {
@@ -1723,11 +1674,11 @@ function cmdIndex(a, ctx) {
       return {
         command: 'index', op: a.op, plan: a.plan, entry: {
           plan_id: fields[0], status: fields[1], branch: fields[2], created: fields[3], completed: fields[4],
-        }, dry_run: true, would: `append "${renderIndexLine(fields, '')}"`,
+        }, dry_run: true, would: `append "${formatIndexLine(fields, '')}"`,
       };
     }
     const eol = index.text !== null && index.text.includes('\r\n') ? '\r\n' : '\n';
-    const line = renderIndexLine(fields, '');
+    const line = formatIndexLine(fields, '');
     const before = index.text ?? '';
     const prefix = before !== '' && !before.endsWith('\n') ? eol : '';
     writeFileAtomic(file, before + prefix + line + eol);
@@ -1748,7 +1699,7 @@ function cmdIndex(a, ctx) {
   if (a.status !== undefined) fields[1] = assertFieldValue(a.status, '--status');
   if (a.branch !== undefined) fields[2] = assertFieldValue(a.branch, '--branch');
   if (a.completed) fields[4] = utcNow();
-  const line = renderIndexLine(fields, target.tail);
+  const line = formatIndexLine(fields, target.tail);
   if (a.dryRun) {
     return {
       command: 'index', op: a.op, plan: a.plan, entry: {
