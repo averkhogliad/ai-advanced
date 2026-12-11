@@ -83,7 +83,7 @@ command accepts a filesystem path to act upon.
 
 | Exit | Meaning | Handling |
 |---|---|---|
-| `0` | done; one JSON line with the result and, where applicable, a `git_op` event for `log.md` | append the `git_op` to `log.md`; use the returned paths |
+| `0` | done; one JSON line with the result and, where applicable, a `git_op` event for `log.md` | append the `git_op` through `node <skill-dir>/scripts/dev-loop-wal.mjs append --repo <repo> --plan <plan-id> --event GIT_OP ...`; use the returned paths |
 | `2` | refused by a guard; nothing changed | blocker, category EXTERNAL, with `reason` and `detail` |
 | `3` | a started operation stopped (git refused, permissions) | stop and inspect `detail`; nothing is retried with a direct command |
 
@@ -182,7 +182,8 @@ with the reason, routing by blocker classification:
 8. Review fail: staged reset by `reset-staged`, task `INTEGRATED → REWORK` by the
    route in `state-machine.md`. No commit was made, the working branch is clean.
 9. `DONE`: `worktree-remove`, then `branch-delete` (section 2a); the `GIT_OP`
-   events returned by the script go to log.md.
+   events returned by the script are written through
+   `dev-loop-wal.mjs append --event GIT_OP`.
 
 Semantics: `INTEGRATED` = staged without a commit. `DONE` = a commit that passed
 review.

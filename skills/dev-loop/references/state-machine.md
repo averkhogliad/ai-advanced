@@ -223,7 +223,8 @@ Orchestrator executes the routing table and makes no technical decisions.
 
 ## 8. Invariants
 
-1. Every transition is accompanied by an event in log.md (WAL, see `state-schema.md`).
+1. Every transition is accompanied by an event in log.md written through
+   `scripts/dev-loop-wal.mjs` (WAL, see `state-schema.md`, sections 4 and 5).
 2. `state.yaml` is mutated only by Orchestrator. Subagents write only their own files in
    `tasks/` and `gate/`.
 3. Orchestrator does not treat `status: failed` as readiness for review.

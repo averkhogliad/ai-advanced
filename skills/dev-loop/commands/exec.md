@@ -25,7 +25,7 @@ step 2 is not performed.
 | # | Step | Actor | Outcome |
 |---|---|---|---|
 | 0 | Step 0 of `../commands/index.md`: recovery check, then apply `pending-restart.json` (`../references/state-schema.md`, section 4b) before the command body | Orchestrator | — |
-| 0a | Command-launch marker: if `.execution/<plan-id>/command-launch.marker` exists and this `exec` active phase did not write it, the previous `exec` active phase died silently — re-run it as the continuation branch below and overwrite the marker. Otherwise write the marker for this `exec` (`../references/state-schema.md`, section 4c) | Orchestrator | — |
+| 0a | Command-launch marker: `node <skill-dir>/scripts/dev-loop-wal.mjs marker --repo <repo> --plan <plan-id> --op check`. Present and this `exec` active phase did not write it → the previous `exec` active phase died silently — re-run it as the continuation branch below. If the marker is absent (or after that recovery), write it for this `exec`: `marker --op write --command exec --args <the exact command argument text>` (`../references/state-schema.md`, section 4c) | Orchestrator | — |
 | 1 | Registry, per the lanes (`../references/state-machine.md`, section 1a). A cycle in RUNNING/GATE/PAUSED, or dev-origin BLOCKED, holds the dev lane → reject with the **EXEC_REJECTED** notification (see note below; not a silent no-op). A cycle in PLANNING holds the planning lane → reject: the interactive planning session is single. No PLANNED cycles → step 2 (new cycle). PLANNED cycles exist: argument names an existing PLANNED plan-id → its continuation branch (below); no argument and exactly one PLANNED cycle → its continuation branch; no argument and several PLANNED cycles → reject with the list of plan-ids (`/dev-loop exec <plan-id>` to choose). Executing a new statement while PLANNED cycles are parked is allowed | Orchestrator | — |
 | 2 | Organizational Readiness Check: repository accessible; git correct; working dir and branch determined; no uncommitted changes; `plan-id` assigned (format `^[a-z0-9][a-z0-9-]{0,63}$`) and the cycle root resolved by `root-resolve` (`git-lifecycle.md`, section 2a); `.execution/` writable | Orchestrator | Failure or guard refusal → report with the list of unresolved items; cycle is not created |
 | 3 | Substantive Readiness Check with clarification rounds: goal, requirements, result, acceptance criteria, constraints, risks, non-goals — complete and consistent. Cycle dependencies of the statement (`precondition_cycles`) are cross-checked against `.execution/index.md`: a dependency whose cycle is CANCELLED or unresolvable is a material gap to clarify, never a recorded assumption (`../roles/planner.md`, Readiness stage). Material gaps → clarifying questions to the user in rounds (at most 3), answers recorded into the statement draft; gaps remaining after the cap → explicit "as is" decision: the user accepts the statement with the open questions recorded in it, or the cycle is not created (`../roles/planner.md`, Readiness stage) | Planner (in-session duty — `../SKILL.md`, section 7) | Gap closed → step 4; refused or "as is" declined → cycle is not created |
@@ -66,10 +66,11 @@ step 2 is not performed.
 4. Then — Workflow `../workflows/dev-loop.md`.
 5. On a clean command end (final notification sent) and on every deliberate
    suspension exit (the STEP_02 poll cap; `pending-restart.json` remains the
-   resumption handoff): delete `command-launch.marker` for this `exec`
-   (`../references/state-schema.md`, section 4c). A marker left behind is the
-   signal that the active phase died silently and is re-run on the next
-   message (step 0a).
+   resumption handoff):
+   `node <skill-dir>/scripts/dev-loop-wal.mjs marker --repo <repo> --plan <plan-id> --op delete`
+   (`../references/state-schema.md`, section 4c). The delete is idempotent. A marker
+   left behind is the signal that the active phase died silently and is re-run on the
+   next message (step 0a).
 
 ## EXEC_REJECTED notification (step 1, dev-lane busy)
 

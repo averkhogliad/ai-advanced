@@ -184,7 +184,8 @@ Fill rules:
 - `worktrees_root` — the cycle root `<base>/<plan-id>`, where `base` is
   `git.worktrees_root` or the temp default (section 3a). It is resolved, validated and
   created by `root-resolve` at the readiness check (`git-lifecycle.md`, section 2a)
-  and fixed in `state.yaml` from the output of that command. Changing the project's
+  and fixed in `state.yaml` from the output of that command. It is not N/A:
+  `state-write --from` requires the resolved value. Changing the project's
   .gitignore is not required.
 - `execution_dir` — absolute path to `<repo-root>/.execution/<plan-id>`. Passed to
   subagents at launch so they can write reports, progress, and state from inside a
@@ -297,11 +298,28 @@ Examples:
 17 | 2026-11-01T13:00Z | loop | APPROVAL | by user
 ```
 
+The `<detail>` of an `apply-state` event carries a machine suffix ` | ops=<json>` —
+the exact user edit list of the event (the mechanical `last_applied_event_id` and
+`updated` are not part of it). Recovery replays it. Example:
+
+```text
+43 | 2026-12-10T10:00:00Z | T1 | TRANSITION | REVIEW→REWORK | iter=2 | reason: 1 BLOCKING remark | ops=[{"op":"set","path":"tasks[id=T1].status","value":"REWORK"},{"op":"bump","path":"tasks[id=T1].iteration"}]
+```
+
+The suffix is written only by `apply-state`; an `append` event has no state edits and
+no suffix. A pending event without a valid suffix is undecidable in automatic
+recovery (section 6).
+
 Mandatory events: READINESS_PASSED, APPROVAL, APPROVAL_DENIED, PAUSE_REQUEST,
 CANCEL_REQUEST, FORCED_STOP, SESSION_INTERRUPTED, PLAN_UPDATED, TASK_UPDATED,
 TRANSITION, PLAN_BASE_SHIFT, WORKTREE_RECREATED, INFRA_RETRY, BLOCKER_REPORTED,
 UNBLOCK, GATE_ROUND, GATE_RESULT, PAUSED, RESUMED, CANCELLED, GIT_OP, RECOVERY,
 ROLLBACK, RECOVERY_FAILED.
+
+The list is closed: `append` / `apply-state` refuse an event outside it with
+`unknown_event`; adding a new event is a code and docs change (`scripts/lib/journal.mjs`
+holds the lists). The optional `WATCHDOG_STOPPED` below belongs to the same closed
+log.md list.
 
 `PLAN_BASE_SHIFT` — a base-branch shift at the exec continuation branch
 (`../commands/exec.md`, continuation branch), resolved in the same command run:
@@ -332,17 +350,27 @@ changes. This event
 distinguishes a user/harness cancel from an agent failure and is the evidence base for
 the subsequent INFRA_RETRY.
 
-`event_id` — a monotonic integer counter within the cycle: `last_applied_event_id + 1`.
-History in log.md is not edited or deleted.
+`event_id` — a monotonic integer counter within the cycle: the allocating command
+takes `(the last event_id visible in log.md) + 1` (an empty journal starts at 1).
+A damaged line still burns its leading `<id> |`; a leading BOM is ignored for this
+id scan only, while the line itself stays damaged. The counter never reuses an id:
+orphan ids left by a compensating `ROLLBACK` stay in the journal forever.
+`last_applied_event_id` mirrors the applied tail for the section 6 comparison; it is
+not the allocation source. History in log.md is not edited or deleted.
 
 Append mechanics (both `log.md` and `loop-log.md`): the journal grows **only** by
-appending a new line with an append-only file operation run by the shell
-(`Add-Content` on PowerShell, `>>` / `tee -a` on POSIX) — one line per event, in the
-same action as the state mutation. Find/replace editing of a journal file is
-prohibited: such tools operate on the whole file and give no integrity guarantee for
-the lines already written; the WAL has no "small, repairable" edits. A damaged or
-mistaken line is not rewritten in place — a compensating event is written instead
-(`RECOVERY` / `TRANSITION` with the correction).
+appending a new line through the WAL command — `node <skill-dir>/scripts/dev-loop-wal.mjs
+append|apply-state` for `log.md` and `append --journal loop-log` for `loop-log.md`
+(the compensating `ROLLBACK` of recovery is written by `recover`). The command owns
+the single append-only file operation (`appendLine`, one write per line) and, for
+`log.md`, the state mutation of the same action. Direct `Add-Content` / `>>` /
+`tee -a` writing of these files is not the canonical path; it remains allowed only
+for files not yet covered by a command (progress and session state until stage 3).
+Find/replace editing of a journal file is prohibited: such tools operate on the whole
+file and give no integrity guarantee for the lines already written; the WAL has no
+"small, repairable" edits. A damaged or mistaken line is not rewritten in place — a
+compensating event is written instead (`recover`, or `RECOVERY` / `TRANSITION` with
+the correction).
 
 Timestamp protocol: every `<ISO-8601>` timestamp in log.md is taken from the actual
 system clock at the moment of writing the entry, in ISO-8601 UTC with the `Z` suffix
@@ -354,6 +382,11 @@ commands run by the writer in the same step:
 | node — preferred, every runtime where node runs (it already runs the watchdog) | `node <skill-dir>/scripts/utc-now.mjs` — prints one fresh `YYYY-MM-DDTHH:mm:ssZ` line; the writer passes that line unchanged into the entry. The script derives the stamp from the epoch and takes no arguments, so a local-clock offset cannot leak into it |
 | PowerShell 5.1/7+ (fallback where node is unavailable) | `[DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ')` — the `-AsUtc` switch is prohibited: PowerShell 7+ only; `DateTime.Now` is prohibited: it is the local clock |
 | POSIX shell (fallback where node is unavailable) | `date -u +%Y-%m-%dT%H:%M:%SZ` |
+
+For journal writes the writer does not take the stamp by hand: the WAL command
+spawns `utc-now.mjs` inside the same call and uses its single line for the event and
+for `state.yaml` (`updated`). The table remains normative for consumers not yet
+covered by a command (progress and session state until stage 3).
 
 The former node command `new Date().toISOString()` is superseded: it emits milliseconds
 (`...Tmm:ss.000Z`), which does not match the canonical format above and produced
@@ -485,23 +518,37 @@ Location: `.execution/<plan-id>/command-launch.marker`. Owner: Orchestrator.
 Format — one JSON object written at the start of a mutation command:
 
 ```json
-{ "command": "exec", "plan_id": "<plan-id>", "started_at": "2026-12-09T07:59:22Z", "args_digest": "sha256:..." }
+{ "schema": 1, "command": "exec", "plan_id": "<plan-id>", "started_at": "2026-12-09T07:59:22Z", "args_digest": "sha256:..." }
 ```
 
 Protocol:
 
-1. At the start of a mutation command, check the cycle's marker:
-   - the marker was written by the current active phase of this same command →
-     in flight; leave it;
-   - otherwise the phase that wrote it ended without deleting it — and by the
-     deletion rules below the only such end is a silent death mid-command:
-     recover the marked command (continuation semantics for `exec`, restart for
-     `plan`), then overwrite the marker.
-2. Write the marker for the command you are about to run.
+1. At the start of a mutation command, check the cycle's marker with
+   `node <skill-dir>/scripts/dev-loop-wal.mjs marker --repo <repo> --plan <plan-id> --op check`
+   (`--args <exact argument text>` adds `digest_match`). If the marker is present and
+   was not written by the current active phase of this same command, the phase that
+   wrote it ended without deleting it — and by the deletion rules below the only such
+   end is a silent death mid-command: recover the marked command (continuation
+   semantics for `exec`, restart for `plan`), then overwrite the marker. If the marker
+   was written by the current active phase, it is in flight — leave it. The
+   in-flight / died / resend decision remains with the Orchestrator; the command
+   provides the material, not the verdict.
+2. Write the marker for the command you are about to run:
+   `marker --op write --command <exec|plan|pause|resume|cancel|batch> [--args <text>]`.
+   `write` always overwrites; `--args` is the exact argument text hashed into
+   `args_digest` (absent = empty string). A marker carrying another `plan_id` is
+   refused (`foreign_marker`).
 3. Delete the marker at every end of the command's active phase: the natural end
    (final notification sent) and any deliberate suspension (the STEP_02 poll
    cap; `pending-restart.json` remains the resumption handoff). A death is the
-   only kind of end that leaves the marker behind.
+   only kind of end that leaves the marker behind:
+   `marker --op delete`. The delete is idempotent — absent marker → `deleted: false`,
+   exit 0 — so the "delete at every end" step always succeeds. A present marker with
+   unreadable JSON is deleted too: the foreign-plan check applies only to a parsed
+   marker, while delete removes the signal itself.
+
+The sha256 digest of `--args` and the marker's role are unchanged; the command writes
+the file atomically.
 
 A resend of the same command by the user is NOT a new cycle: it is the recovery
 path of a dead active phase. `commands/exec.md` step 1 (the lane check) treats the
@@ -509,23 +556,41 @@ resend as the continuation branch when a RUNNING cycle exists for the same plan.
 
 ## 5. Write protocol (WAL)
 
-Every state mutation — strictly by steps, without exceptions:
+Every state mutation — strictly by steps, without exceptions. Steps 1–2 and 5–7 are
+executed by the WAL command; steps 3–4 remain with the agent until their stage
+(stage 1 does not validate transitions):
 
-1. Read `state.yaml` and the tail of `log.md`.
-2. Check: events with `event_id > last_applied_event_id` — an incomplete mutation; close
-   it per section 6 before any other action.
+1. Read `state.yaml` and the tail of `log.md` —
+   `node <skill-dir>/scripts/dev-loop-wal.mjs check --repo <repo> --plan <plan-id>`.
+2. Check: events with `event_id > last_applied_event_id` — an incomplete mutation; the
+   same `check` reports `verdict: incomplete` and `recover` closes it per section 6
+   before any other action. `append` / `apply-state` refuse `incomplete_state` as
+   insurance when this step was skipped.
 3. Integrity check: no task is in two active statuses; worktrees and branches of active
-   tasks exist; git state matches state.yaml.
-4. Check the transition guard per `state-machine.md`. Guard not satisfied — stop, event
-   with the reason, route by the blocker classification.
-5. Write the event to `log.md`: new `event_id` = `last_applied_event_id + 1`.
-6. Write `state.yaml` in full, including `last_applied_event_id` = new id and `updated`.
+   tasks exist; git state matches state.yaml. Outside the WAL command: `fs-check` plus
+   the stage 2/6 checks; the agent runs it.
+4. Check the transition guard per `state-machine.md`. The decision and the guard table
+   remain with the agent (stage 2); the command writes the event the agent is
+   responsible for. Guard not satisfied — stop, event with the reason, route by the
+   blocker classification.
+5. Write the event to `log.md`: `event_id` = last parsed log id + 1 (section 4), stamp
+   from `utc-now.mjs`, `apply-state` adds the `ops=` suffix.
+6. Write `state.yaml` in full, including `last_applied_event_id` = new id and `updated`
+   — the same command: `editDoc`, then temp file + rename; one visible transaction.
 7. Re-read `state.yaml`, verify `last_applied_event_id` and the changed fields; verify
    the appended line: the last line of `log.md` contains the `event_id` written in
-   step 5, in the format of section 4. Discrepancy — stop, recovery per section 6.
+   step 5, in the format of section 4. The command performs this verification inside
+   the call; a discrepancy is exit 3 `post_write_mismatch` with the section 6 route.
 
-The order is mandatory: log first, state second. The log entry contains everything
-needed to rebuild state.
+The order is mandatory: log first, state second; the command implements the order
+internally. The log entry contains everything needed to rebuild state (the `ops=`
+suffix of an `apply-state` event).
+
+`append` (no user state edits, mechanical counters only) and `apply-state` (event plus
+declarative edits) are the only write paths. Direct editing of `state.yaml` or
+`log.md` is not a protocol path. `apply-state` refuses identity and system fields
+(`plan_id`, `version`, `last_applied_event_id`, `updated`, task/blocker `id`) with
+`forbidden_path`; the script itself writes the mechanical fields.
 
 Recovery from `PLANNED` is trivial: no task branches or worktrees exist yet; the
 integrity check reduces to comparing `state.yaml` with `log.md` and verifying
@@ -533,15 +598,37 @@ integrity check reduces to comparing `state.yaml` with `log.md` and verifying
 
 ## 6. Recovery
 
-1. Read `state.yaml`, `log.md`.
-2. Compare `last_applied_event_id` with the last `event_id` in log.md.
-3. Match — consistent, continue.
+1. Read `state.yaml`, `log.md` —
+   `node <skill-dir>/scripts/dev-loop-wal.mjs check --repo <repo> --plan <plan-id>`
+   (read-only; it reports `verdict`, `pending`, `defects`, `warnings`).
+2. Compare `last_applied_event_id` with the last `event_id` in log.md — part of the
+   same `check`.
+3. Match — consistent, continue. `recover` on a consistent state is an idempotent
+   no-op. A journal with damaged lines is not consistent: `check` reports
+   `inconsistent` (or `unreadable` when no line parses), except pending events plus
+   only damaged lines remain `incomplete` (section 9); `recover` with no pending event
+   returns the defects without writing.
 4. log.md has events with `event_id > last_applied_event_id` — an incomplete mutation:
-   re-check the transition guard from the event; satisfiable — rebuild `state.yaml`
-   from the event; guard no longer holds — write a compensating ROLLBACK event and
-   return state to `last_applied_event_id`.
-5. `state.yaml` is corrupted or unreadable — recover from `log.md` starting at the last
-   consistent event; the volume of recovery and the cause — a RECOVERY event in log.md.
+   `recover` re-checks the transition through the machine `ops=` suffix of the event.
+   All pending events carry `ops=` and replay cleanly — rebuild `state.yaml` from the
+   events (the events are already in the journal, no line is added). At least one event
+   is not applicable or has no `ops=` — `recover --mode rollback` writes one
+   compensating `ROLLBACK` event and returns the state to the snapshot before the
+   rejected events; the ROLLBACK becomes the last applied event
+   (`last_applied_event_id` = its id). The orphan ids stay in the journal and are
+   never reused. The rollback does not rewrite state fields: the interrupted append
+   had not written them (only `last_applied_event_id` and `updated` change). A pending
+   event without `ops=` is `undecidable` in automatic mode: the Orchestrator chooses
+   an explicit rollback with the reason or routes RECOVERY_FAILED.
+5. `state.yaml` is corrupted or unreadable — rebuild from `log.md` is prohibited
+   without a parseable state: there is no base to replay onto. `recover` refuses
+   `state_unreadable` and the cycle routes RECOVERY_FAILED (point 6). The single
+   exception is `append --event RECOVERY_FAILED`, allowed log-only while the state is
+   unreadable (otherwise the notification event itself could not be written); the
+   state stays untouched. Once the state is readable again, the volume of recovery and
+   the cause — a RECOVERY event in log.md. The same log-only exception applies when
+   `last_applied_event_id` is ahead of the log (lost tail): the event id starts after
+   the state's last applied id, and the state is not bumped.
 6. Unresolvable discrepancy (no data to rebuild) — cycle BLOCKED, RECOVERY_FAILED
    notification with the list of discrepancies, user decision.
 
@@ -575,6 +662,18 @@ Used by commands to resolve the lanes (`state-machine.md`, section 1a): the plan
 lane (`PLANNING`), the dev lane (`RUNNING`/`GATE`/`PAUSED` and dev-origin `BLOCKED`),
 and parked `PLANNED` cycles.
 
+Maintenance:
+`node <skill-dir>/scripts/dev-loop-wal.mjs index --repo <repo> --plan <plan-id> --op create|update [--status <s>] [--branch <b>] [--completed]`.
+
+- `create` appends `<plan-id> | <status> | <branch> | <stamp> | -`; the stamp comes
+  from `utc-now.mjs`; `--status` and `--branch` are required; a duplicate row is
+  `entry_exists` (exit 4) and changes nothing.
+- `update` rewrites the row by plan-id: `--status` / `--branch` replace their columns,
+  `--completed` writes a fresh stamp; a missing row is `no_cycle_entry` (exit 2); a
+  line without five fields is `bad_line` (exit 4). Fields after the fifth are preserved
+  verbatim; `--completed` is update-only.
+The registry is not append-only by design.
+
 ## 8a. loop-log.md
 
 Project-level append-only journal of loop-lifecycle events across all cycles. Lives at
@@ -583,6 +682,12 @@ Project-level append-only journal of loop-lifecycle events across all cycles. Li
 ```text
 <ISO-8601> | <plan-id> | <EVENT> | <detail>
 ```
+
+Append:
+`node <skill-dir>/scripts/dev-loop-wal.mjs append --repo <repo> --plan <plan-id> --journal loop-log --event <EVENT> [--subject <batch-id>] [--detail <text>]`.
+The subject defaults to the plan-id; batch lifecycle events pass the batch id via
+`--subject` (stage 7). The command validates the closed event list and appends one
+line; it does not touch `state.yaml` (loop-log is not a recovery source).
 
 Events (closed list): `LOOP_STARTED`, `PLAN_READY`, `LOOP_PAUSED`, `LOOP_RESUMED`,
 `LOOP_BLOCKED`, `LOOP_UNBLOCKED`, `LOOP_COMPLETED`, `LOOP_CANCELLED`, `RECOVERY_FAILED`.
@@ -600,9 +705,18 @@ appends a line on each cycle status change. History is not edited or deleted.
 
 Every mutation command starts with step 0:
 
-1. Read `index.md`, `state.yaml`, the tail of `log.md`.
-2. Perform the consistency check per section 6.
-3. Close incomplete mutations before any command action.
+1. Read `.execution/index.md` (the lane registry). Run
+   `node <skill-dir>/scripts/dev-loop-wal.mjs check --repo <repo> --plan <plan-id>`:
+   it reads `state.yaml` and `log.md` and performs the section 6 consistency check.
+2. `verdict: incomplete` — close the mutation with `recover` (automatic; an explicit
+   mode per section 6 when the event has no `ops=`) and repeat `check`.
+   `verdict: inconsistent` or `unreadable` — stop and route by section 6
+   (RECOVERY_FAILED when unresolvable). Missing mandatory fields are `missing_field`
+   defects; a state without `updated` or `last_applied_event_id` is never consistent.
+   Pending events plus only damaged journal lines stay `incomplete`; duplicate ids, id
+   gaps, missing fields and cross-reference defects make the verdict `inconsistent`.
+3. With `verdict: consistent`, apply `pending-restart.json` (section 4b) and the
+   command's step 0a marker before any command action.
 4. Run `fs-check` (`scripts/dev-loop-fs.mjs`) on every mutation command and in
    `/dev-loop status`: every path of `state.yaml` lies inside the allowed zones
    (`../SKILL.md`, section 1.1). A violation is a stop and a RECOVERY_FAILED

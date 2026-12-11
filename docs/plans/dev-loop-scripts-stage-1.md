@@ -1,6 +1,6 @@
 # План этапа 1 — WAL core (dev-loop-wal.mjs)
 
-- status: draft
+- status: approved (2026-12-11)
 - date: 2026-12-10
 - role: senior-developer, specialization: backend
 - master-план: `docs/plans/dev-loop-scripts-plan.md` (этап 1 в таблице §5; решения Д1–Д4; сквозные правила §6)
@@ -50,8 +50,9 @@ node dev-loop-wal.mjs <command> [flags]
 
 Общие флаги: --repo <path> (cwd по умолчанию), --plan <id>, --dry-run.
 Пути вглубь .execution/<plan>/ производятся в скрипте; --repo проходит только
-git rev-parse --show-toplevel (как в dev-loop-fs). Идентификаторы валидируются
-assertId (^[a-z0-9][a-z0-9-]{0,63}$).
+git rev-parse --show-toplevel (как в dev-loop-fs). `--plan` валидируется
+assertId (^[a-z0-9][a-z0-9-]{0,63}$); `--task`/subject — грамматикой журнала
+(^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$, `loop` зарезервирован), поэтому `T1` легален.
 Stdout: одна JSON-строка во всех случаях ({"ok":true,...} / {"ok":false,"reason","detail"}).
 ```
 
@@ -108,7 +109,8 @@ append --repo <path> --plan <id> --event <EVENT>
 ```text
 apply-state --repo <path> --plan <id> --event <EVENT>
        [--task <task-id>] [--detail <text>]
-       [--set <path>=<value>]...           # скаляр; value 'null' => set-null
+       [--set <path>=<value>]...           # скаляр; value 'null' => set-null;
+                                           # для inline-list item-полей — JSON-массив
        [--setnull <path>]... [--reason <text>]   # reason относится к предыдущему setnull
        [--bump <path>[=<n>]]...            # целое +n (по умолчанию 1)
        [--append <path> --item <json>]...  # блок-список: blockers / tasks
@@ -120,6 +122,9 @@ apply-state --repo <path> --plan <id> --event <EVENT>
 - Грамматика path — этап 0 (`a.b`, `tasks[id=T1].status`, `blockers[0].event_id`); ops
   отображаются 1:1 в Edit[] `editDoc` (`set`/`set-null`/`append`/`remove`; `bump`
   вычисляется в CLI-слое: `getPath` → set(old+n), отказ `bad_value` при нецелом).
+- `--set` для inline-list item-полей (`tasks[id=T1].resets`, `depends_on`, `areas`)
+  принимает JSON-массив скаляров и применяется валидированным `replace` item'а;
+  для остальных путей значение `[`/`{` остаётся скаляром. `null` для item-list → `[]`.
 - Проверки перед записью: неполная мутация → 2 `incomplete_state`; `no_target` → 2;
   JSON `--item` невалиден / поле не из дескриптора / отсутствует обязательное поле
   элемента (§3 state-schema: blockers — id/task/category/description/reported_by/event_id/
@@ -430,8 +435,9 @@ new event_id = (последний разобранный event_id в log.md) + 
   нарушение → 3 `ts_bad_output`; спавн не удался → 3 `ts_unavailable`.
 - `check`/`marker check` штампов не требуют; `index create/update`, `state-write`,
   `marker write`, `recover` (ROLLBACK/rebuild `updated`) — потребители штампов.
-- Легаси-чтение: минутные/offset-штампы в старых строках — `ts_canonical:false`,
-  warning (§5.23–24 этапа 0), не дефект новых записей.
+- Легаси-чтение: минутные штампы в старых строках — `ts_canonical:false`, но не
+  дефект (этап 0 §5.23); offset/millis — flag `ts_non_canonical` (§5.24 этапа 0).
+  Дефект — только новая неканоническая запись.
 
 ### 5.4 ОВ-9 — начальное `last_applied_event_id`
 
@@ -464,7 +470,7 @@ new event_id = (последний разобранный event_id в log.md) + 
 | `references/state-schema.md` | §5 (Write protocol) | Перекладывание шагов на команды: шаги 1–2 = `check` (и предусловие команд), шаг 3 = integrity вне этапа 1 (fs-check/этап 2), шаг 4 = guards (этап 2; «что остаётся агенту»: решение о переходе, guard, git-механика, launch/dispatch), шаги 5–7 = один вызов `apply-state`/`append` (таблица соответствия §3.1 плана; верификация шага 7 внутри команды) | Orchestrator, state-machine §8, workflows |
 | — | §6 (Recovery) | Шаги 1–2 = `check`; п.4 = `recover` (критерии rebuild/rollback §3.5; уточнение текста rollback: «поля state откатываются к снапшоту до отвергнутых событий; последним применённым событием становится ROLLBACK — `last_applied_event_id` = id ROLLBACK»); п.5 = ограничение rebuild (нужен парсимый state; иначе RECOVERY_FAILED; whitelist-исключение append RECOVERY_FAILED); п.6 без изменений | `check`/`recover` потребители: commands rule 3, exec/resume |
 | — | §9 (Checks on read) | Шаг 0 мутационной команды: вызовы `check`→(pending)`recover`; fs-check/`restart-requests`/маркер-логика остаются; порядок не меняется | все мутационные команды |
-| — | §4c (marker) | Механика маркера через `marker` (write всегда перезаписывает, check возвращает `digest_match`, delete идемпотентен); решение in-flight — за Orchestrator'ом; формат файла и sha256-дайджест `--args` — без изменений | exec 0a, план/pause/resume/cancel/batch |
+| — | §4c (marker) | Механика маркера через `marker` (write всегда перезаписывает, check возвращает `digest_match`, delete идемпотентен); решение in-flight — за Orchestrator'ом; в формат файла добавлено поле `schema: 1` (пример §4c обновлён), sha256-дайджест `--args` — без изменений | exec 0a, план/pause/resume/cancel/batch |
 | — | §8 (index.md) | Ведение реестра через `index` (create/update; штампы utc-now) | exec step 4, STEP_07/08/09, cancel |
 | — | §8a (loop-log.md) | Append через `append --journal loop-log` (subject: plan-id, `--subject` для batch-id — этап 7) | все команды + batch (этап 7) |
 | `commands/index.md` | rule 3 (step 0) | Точная последовательность вызовов (§3.6 плана): `check` → при pending `recover` → повторный `check`; затем `restart-requests` (без изменений), затем 0a; маршрутизация кодов 2/3/4 → blocker/RECOVERY_FAILED как в Д3 | все мутационные команды |
@@ -486,7 +492,7 @@ JSON, байтовая целостность; точные штампы не а
 | 2. Обрыв между append и state | §6 п.4 (incomplete mutation) | fixture: state last=42, log с events 43–44 (с `ops=`) → `check` incomplete, pending=[43,44] → `recover` авто rebuild: pending применены, state fields соответствуют, last=44, событий не добавлено → `check` consistent |
 | 3. Компенсирующий ROLLBACK (guard-невозможный) | §6 п.4 (guard no longer holds) | fixture: pending 43 с `ops` → `remove blockers[id=B999]` → авто `rollback`: новое событие ROLLBACK id=45 (44 — orphan сценария «два pending, один неприменим»... при 43 неприменимом rollback пишется id 45 после 44-го orphan), state-поля не изменены, last=45 → следующий `append` получает 46 (монотонность, ОВ-6) |
 | 4. Дубль-id / orphan после ROLLBACK | ОВ-6, §6 п.4 | fixture: state last=42, log max=43 (orphan) → `append` отказ 2 `incomplete_state`; после `recover --mode rollback` → `append` id = 45; повторная попытка записать id 43 прямым вызовом `formatLogLine`+appendLine не производится (lib-гарантия: строгий `eventIdIsTaken` зафиксирован в этапе 0) |
-| 5. Битый state.yaml | §5 refusal-случаи этапа 0 | fixture с `duplicate_key` / `version: 2` → все команды 4 с точным reason; `check` verdict unreadable, defects перечислены; мутации не производятся |
+| 5. Битый state.yaml | §5 refusal-случаи этапа 0 | fixture с `duplicate_key` / `version: 2` → `append`/`apply-state` 4 с точным reason; `recover` → 2 `state_unreadable` (§2.6); `check` verdict unreadable, defects перечислены; мутации не производятся |
 | 6. State отстаёт на N (N=2–3) | §6 п.4 | rebuild применяет цепочку 43,44,45 по порядку; отказ на 44-м → ничего не записано (exit 2, reason `no_target`), сработавший 43 откатывается назад — state остался «42» (in-memory walk) |
 | 7. События без `ops=` (legacy/hand-written) | §6 п.4/п.6 | pending из prose-detail → `recover` без `--mode` exit 2 `undecidable`; `--mode rollback` выполняется с записью причины; `--mode rebuild` отказ 2 |
 | 8. marker-цикл write/check/delete | §4c | write создаёт/перезаписывает (schema, plan_id, started_at, digest); check → present+digest_match (совпадение/расхождение по `--args`); delete → файл удалён; повторный delete → {deleted:false}, exit 0 |
@@ -495,7 +501,7 @@ JSON, байтовая целостность; точные штампы не а
 | 11. Целостность байтов | §4 (Append mechanics), этап 0 §4.1 | после мутаций нетронутые строки state.yaml и журнала байт-в-байт (комментарии, `~`, CRLF-фикстура, BOM-чтение/запись без BOM, неизвестные ключи) |
 | 12. Кросс-ссылки state↔log | §3 blockers | `blockers[].event_id` вне журнала / `blockers[].task` без задачи → check inconsistent с дефектом; дубль task id → дефект |
 | 13. Timestamp policy | §4 Timestamp protocol | все штампы в JSON-выходах соответствуют `^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$`; флаг `--ts` неизвестен (2 `unknown_argument`); state-`updated` перезаписан свежим штампом |
-| 14. arg-surface CLI | паттерн `dev-loop-fs.smoke.mjs` | неизвестная команда/флаг → 2 `unknown_command`/`unknown_argument`; отсутствующие обязательные → 2 `missing_argument`; идентификаторы с `/`,`..`,великими буквами → 2 `bad_id`; `--edits`-like JSON с неизвестной op → 4 `bad_edits`; путь-аргумент неизвестного вида → 2 |
+| 14. arg-surface CLI | паттерн `dev-loop-fs.smoke.mjs` | неизвестная команда/флаг → 2 `unknown_command`/`unknown_argument`; отсутствующие обязательные → 2 `missing_argument`; plan-id с `/`,`..`,великими буквами → 2 `bad_id`; task-id `T1` легален, `bad/id`/`T_1` → 2 `bad_id`; битый JSON inline-list `--set` → 4 `bad_edits`; `--edits` как неизвестный флаг → 2 `unknown_argument`; путь-аргумент неизвестного вида → 2 |
 | 15. RECOVERY_FAILED whitelist | §6 п.5/п.6 | при нечитаемом state `append --event RECOVERY_FAILED` выполняет log-only добавку, state не тронут; любой другой event → 4/3 с маршрутом на recover |
 
 ## 8. DoD
@@ -596,3 +602,20 @@ JSON, байтовая целостность; точные штампы не а
    называют команды, команды ссылаются на разделы).
 10. **Отчёт и передача на приёмку**: фикстуры, решения ОВ (в т.ч. закрытие
     ОВ-2..ОВ-9), diff-обзор, статус master §5a.
+
+## 11. Приёмка (2026-12-11)
+
+- Статус: approved. WAL smoke 113/113; регресс state-io 150/150, journal 106/106,
+  dev-loop-fs 68/68, watchdog 10/10.
+- Независимое ревью: PASS после трёх раундов. Закрыты F1–F14 и N1–N8: damaged/BOM
+  event_id, task-id `T1`, прямые записи WAL в доках, `--edits`/inline-list,
+  marker schema, `state-write` validation, null-списки, identity-поля, corrupt
+  marker, index, lost-tail `RECOVERY_FAILED`, blocker `event_id`, verdict precedence,
+  `worktrees_root`, leading-whitespace damaged id, recover missing fields.
+- План синхронизирован с принятым кодом: `--task T1`, inline-list `--set`,
+  recover 2 `state_unreadable`, marker `schema: 1`, `--edits` удалён.
+- Известные MINOR/INFO, не блокирующие этап 2: N9 (list-set переписывает item,
+  теряет комментарии/legacy-поля), N10 (relative `worktrees_root`/`execution_dir`
+  принимаются), N11–N17 (диагностика check/recover, type-проверки, стиль ссылок).
+  N9 учесть при line-level списках; N10 — при усилении `check`.
+- `dev-loop-fs.mjs`, lib этапа 0, старые smoke не изменялись.

@@ -54,8 +54,9 @@ mandatory extent (SKILL.md, section 3, rule 7).
    session protocol (`state-machine.md`, section 5.2): record `SESSION_INTERRUPTED`
    from facts (system clock, session file mtimes, worktree state), append a
    `pending-restart.json` entry (`state-schema.md`, section 4b), then an
-   infra-retry with a fresh session. Append loop-lifecycle events to
-   `.execution/loop-log.md` on each cycle status change.
+   infra-retry with a fresh session. Append loop-lifecycle events through
+   `node <skill-dir>/scripts/dev-loop-wal.mjs append --repo <repo> --plan <plan-id> --journal loop-log --event <EVENT>`
+   on each cycle status change.
    Session-type guidance (only if the harness distinguishes session types): review and
    gate sessions (Reviewer, Gate QA, Gate Reviewer, integration review) prefer the
    lighter general-purpose session type with a compact replay prompt and a reduced
@@ -148,7 +149,8 @@ The `plan.md` content is authored by Planner (`planner.md`).
    through the guard script, and a refusal of the script is a blocker reported to
    the user.
 6. Does not write `log.md` or `loop-log.md` with find/replace editing: journals are
-   append-only via a shell append (`state-schema.md`, section 4, Append mechanics).
+   append-only through `scripts/dev-loop-wal.mjs append|apply-state`
+   (`state-schema.md`, section 4, Append mechanics).
 7. Does not stage or commit a task branch without the task's `verdict: pass` on file:
    the integration preconditions (`git-lifecycle.md`, section 4) — empty staging and
    the verdict file — are checked before every squash-merge and commit, with

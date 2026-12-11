@@ -36,14 +36,20 @@ the bare `dev-loop <task-statement>` form is `exec`.
    informational; the Loop loading policy loads Orchestrator as the command executor.
    Inline references to state, Git, or report rules do not expand the mandatory
    context.
-3. Step 0 of every mutation command: read `.execution/index.md`, `state.yaml`, the tail
-   of `log.md`; consistency check and closing of incomplete mutations by the recovery
-   protocol (`../references/state-schema.md`, sections 6 and 9). Then, before any other
-   action, apply `pending-restart.json` (`../references/state-schema.md`, section 4b):
+3. Step 0 of every mutation command: read `.execution/index.md` (the lane registry);
+   then `node <skill-dir>/scripts/dev-loop-wal.mjs check --repo <repo> --plan <plan-id>`.
+   `verdict: incomplete` — close the mutation with `recover` (automatic; explicit mode
+   per `../references/state-schema.md`, section 6, when an event has no `ops=`) and
+   repeat `check`; `inconsistent` or `unreadable` — stop and route by section 6
+   (RECOVERY_FAILED when unresolvable). Then, before any other action, apply
+   `pending-restart.json` (`../references/state-schema.md`, section 4b):
    `restart-requests --op list`; for every entry, run the INFRA_RETRY routing
-   (`../workflows/dev-loop.md`, STEP_02.4) and `--op clear --task <id>`. A pending
+   (`../workflows/dev-loop.md`, STEP_02.4) and `--op clear --task <id>`. Then the
+   command's step 0a marker (`../references/state-schema.md`, section 4c). A pending
    restart is handled before the command's own body so a silently dead child is
-   retried even when the user's message is unrelated.
+   retried even when the user's message is unrelated. Refusals and failures of the
+   scripts (exit 2/3/4) follow decision D3: they are a blocker (or RECOVERY_FAILED
+   when the state itself is unreadable), never worked around by a direct edit.
 4. Mutation commands run in the active Orchestrator session; when no active session
    exists (PAUSED, BLOCKED, cycle inactive) the command opens a new one.
 5. Every transition is recorded by the WAL protocol

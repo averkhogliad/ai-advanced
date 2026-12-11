@@ -73,7 +73,8 @@ The dispatch loop is explicit: STEP_01 → STEP_02 repeat until an exit conditio
      session role-routing rule; a resolution failure there is reported by the subagent
       as a Blocker with category EXTERNAL. Create the task branch and the worktree by
       `worktree-add` (`git-lifecycle.md`, section 2a; a refusal makes the task BLOCKED,
-      category EXTERNAL) and write the returned path into `state.yaml`; `task.md` from
+      category EXTERNAL) and record the returned path in `state.yaml` through
+      `dev-loop-wal.mjs apply-state`; `task.md` from
      the plan; transition READY → RUNNING (`iteration` = 1, `infra_retries` = 0);
      launch a Coder session with the replay context (`agent-contracts.md`, section 3).
   4. Write the dispatch record (`agent-contracts.md`, section 12, rule 2) and, at
@@ -98,11 +99,11 @@ The dispatch loop is explicit: STEP_01 → STEP_02 repeat until an exit conditio
     while they run;
   - a wait primitive exists — a call that idles `poll_interval_sec` without a
     model request.
-  Degrade (recorded in `log.md`, never silent): no wait primitive → the phase ends
-  after dispatch and resumes on the wake-up sources the runtime does deliver
-  (passive wait; `pending-restart.json` and the watchdog keep their roles);
-  synchronous-only child launch → every launch call must be bounded, and a call
-  that reaches its limit routes exactly like verdict `stale` below.
+  Degrade (recorded through `dev-loop-wal.mjs append`, never silent): no wait
+  primitive → the phase ends after dispatch and resumes on the wake-up sources the
+  runtime does deliver (passive wait; `pending-restart.json` and the watchdog keep
+  their roles); synchronous-only child launch → every launch call must be bounded,
+  and a call that reaches its limit routes exactly like verdict `stale` below.
 - Poll loop:
   1. `node scripts/dev-loop-fs.mjs liveness-check --repo <repo> --plan <id>` —
      one JSON line with a `verdict` per RUNNING task and per active gate
@@ -113,13 +114,16 @@ The dispatch loop is explicit: STEP_01 → STEP_02 repeat until an exit conditio
   3. For every task whose `verdict` is `stale` or `missing_first_beat` —
      confirm by reading the session's `*-s<seq>.state.yaml` facts (mtime,
      `status:`, `last_heartbeat`); on confirmation record
-     `SESSION_INTERRUPTED` + a `pending-restart.json` entry
+     `SESSION_INTERRUPTED` through `dev-loop-wal.mjs append` + a
+     `pending-restart.json` entry
      (`state-schema.md`, section 4b) and run the INFRA_RETRY routing (4);
-     on rejection, record the false positive in `log.md` and continue.
+     on rejection, record the false positive through `dev-loop-wal.mjs append` and
+     continue.
   4. Pause `poll_interval_sec` (default 75; tuning, not planning) through the
      wait primitive; cap the total poll window at `max_poll_lifetime_min`
-     (default 25). On cap — write the in-flight state to `state.yaml`, delete
-     `command-launch.marker` (a deliberate suspension is not a silent death;
+     (default 25). On cap — update the in-flight state in `state.yaml` through
+     `dev-loop-wal.mjs apply-state`, delete `command-launch.marker` with
+     `dev-loop-wal.mjs marker --op delete` (a deliberate suspension is not a silent death;
      `state-schema.md`, section 4c), leave `pending-restart.json` as the
      resumption handoff, and end the active phase. The next wake-up (user
      message, watchdog exit-2, or a belated child-completion notification)
@@ -186,7 +190,9 @@ The dispatch loop is explicit: STEP_01 → STEP_02 repeat until an exit conditio
 
 - Actor: Orchestrator (executes the table), Planner (category PLAN)
 - Actions:
-  1. Blocker into `state.yaml`, BLOCKER_REPORTED event, TASK_BLOCKED notification
+  1. Blocker into `state.yaml` through
+     `dev-loop-wal.mjs apply-state --append blockers --event BLOCKER_REPORTED`,
+     TASK_BLOCKED notification
      (Action required on PLAN/EXTERNAL).
   2. PLAN within Planner authority: plan vN+1 by the protocol (`state-schema.md`,
      section 2). Affected tasks: stop the agent sessions (stop protocol), transition to

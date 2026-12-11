@@ -322,8 +322,9 @@ evidence: <facts: errors, missing access, statement gap>
 ```
 
 `IMPLEMENTATION` and `REVIEW` the reporter sets only for the route to Coder; PLAN and
-EXTERNAL — for escalation. On receipt Orchestrator moves the blocker into `state.yaml`
-(`blockers`) and writes a `BLOCKER_REPORTED` event.
+EXTERNAL — for escalation. On receipt Orchestrator calls
+`dev-loop-wal.mjs apply-state --append blockers --event BLOCKER_REPORTED` to record
+the blocker in `state.yaml` (`blockers`).
 
 ## 11. Progress and state files (all roles)
 
