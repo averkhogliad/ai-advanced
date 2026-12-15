@@ -1126,9 +1126,9 @@ ${eta}`;
     const suites = [
       ['dev-loop-op.smoke.mjs', 227],
       ['dev-loop-note.smoke.mjs', 133],
-      ['dev-loop-wal.smoke.mjs', 131],
+      ['dev-loop-wal.smoke.mjs', 134],
       ['lib/state-io.smoke.mjs', 150],
-      ['lib/journal.smoke.mjs', 106],
+      ['lib/journal.smoke.mjs', 107],
       ['lib/report-parse.smoke.mjs', 62],
       ['dev-loop-fs.smoke.mjs', 185],
       ['watchdog.smoke.mjs', 10],
