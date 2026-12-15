@@ -4,6 +4,7 @@
 - status: complete; все 8 этапов приняты и интегрированы в `main`
 - source plan: `docs/plans/dev-loop-scripts-plan.md`
 - scope: `skills/dev-loop` (канонический источник); деплой-копия `.agents` — вне скоупа
+- статус на 2026-12-15: код всех 8 этапов в `main`, smoke-наборы зелёные; follow-up из раздела «Известные follow-up» не закрыты (например, F6: `batch-io.mjs` 1402 строки, `state-io.mjs` 1022 строки)
 
 ## Этапы
 
