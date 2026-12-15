@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `dev-loop-git-lifecycle`
-- version: 9
+- version: 10
 - owner: Orchestrator
 - scope: branching, worktree, WIP commits, integration, pause/cancel, Git-operation safety
 - required: none
@@ -290,8 +290,9 @@ review.
    worktrees named in both `state.yaml` and the script registry, and only after a
    recorded event in log.md.
 5. Every Git operation by Orchestrator ends with a `GIT_OP` event: what, on what, result.
-   Integration staging and task-branch commits additionally carry `verdict_ref`
-   (section 4).
+   `root-resolve` is the exception: its result is recorded by the `ROOT_RESOLVED` event
+   (`state-schema.md`, section 4). Integration staging and task-branch commits
+   additionally carry `verdict_ref` (section 4).
 6. `push` is not performed at any stage; work is strictly local. The single exception:
    finalization with `integration.strategy: pr` (section 8c) pushes the working
    branch to the remote fixed in `state.yaml` — that push only, that branch only.

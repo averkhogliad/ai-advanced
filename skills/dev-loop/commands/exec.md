@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `dev-loop-command-exec`
-- version: 10
+- version: 11
 - owner: Orchestrator
 - scope: behavior of the cycle-start command `/dev-loop exec` and of the continuation branch from `PLANNED`
 - required: `../references/state-schema.md`, `../references/state-machine.md`, `../references/git-lifecycle.md`
@@ -68,6 +68,16 @@ step 2 is not performed.
        not trigger again for the same base on a re-execution of the cycle.
 2. The plan is already approved and present (`plan.md`, PLAN_READY sent); Approval is
    not requested again.
+2a. Resolve the cycle root and record it before the transition:
+    `node <skill-dir>/scripts/dev-loop-fs.mjs root-resolve --repo <repo> --plan <plan-id>`;
+    then
+    `node <skill-dir>/scripts/dev-loop-wal.mjs apply-state --repo <repo> --plan <plan-id>
+    --event ROOT_RESOLVED --set worktrees_root=<root> --detail <text>`, where `<root>`
+    is `root` from the `root-resolve` JSON output and the detail names the root and
+    its `base_type`. `worktrees_root` is mandatory from RUNNING on
+    (`../references/state-schema.md`, section 3). If `state.yaml` already carries the
+    same root, the step is a no-op (a repeated exec after a failed transition must not
+    write a second `ROOT_RESOLVED`).
 3. Create the working branch `exec/<plan-id>` by `branch-create` (main checkout, from
    the base HEAD); apply `transition --level loop --to RUNNING` (guards re-evaluated);
    status PLANNED → RUNNING; PLAN_READY is not repeated (informational event only).

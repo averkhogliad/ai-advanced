@@ -5,7 +5,7 @@
 - id: `dev-loop`
 - name: Dev Loop
 - purpose: managed execution of an approved task statement through specialized agents with verifiable results
-- version: 9
+- version: 10
 - scope: cycle execution from the RUNNING status to a terminal state
 - owner: Orchestrator
 - participants: Orchestrator, Planner, Coder, Reviewer, Integration Agent, Gate QA, Gate Reviewer
@@ -27,7 +27,7 @@ Orchestrator checks:
 | 1 | The cycle exists, status RUNNING, Approval received | `state.yaml`, APPROVAL event in log.md | The Workflow is not executed |
 | 2 | `state.yaml` is consistent with `log.md` | WAL check (`state-schema.md`, section 6) | Recovery; not resolvable → RECOVERY_FAILED, user decision |
 | 3 | The working branch `exec/<plan-id>` exists | git | RECOVERY_FAILED |
-| 4 | `worktrees_root` (fixed in state.yaml at cycle creation; resolution — `state-schema.md`, section 3a) exists and is writable | filesystem | LOOP_BLOCKED, category EXTERNAL |
+| 4 | `worktrees_root` (fixed in state.yaml at cycle creation for a new cycle, or by the `ROOT_RESOLVED` event at the exec continuation branch for a cycle planned by `/dev-loop plan`; resolution — `state-schema.md`, section 3a) exists and is writable | filesystem | LOOP_BLOCKED, category EXTERNAL |
 
 ## Inputs
 

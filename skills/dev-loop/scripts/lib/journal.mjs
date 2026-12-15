@@ -17,7 +17,7 @@ import { ScriptError, KINDS } from './errors.mjs';
 export const LOG_EVENTS = new Set([
   'READINESS_PASSED', 'APPROVAL', 'APPROVAL_DENIED', 'PAUSE_REQUEST', 'CANCEL_REQUEST',
   'FORCED_STOP', 'SESSION_INTERRUPTED', 'PLAN_UPDATED', 'TASK_UPDATED', 'TRANSITION',
-  'PLAN_BASE_SHIFT', 'WORKTREE_RECREATED', 'INFRA_RETRY', 'BLOCKER_REPORTED', 'UNBLOCK',
+  'PLAN_BASE_SHIFT', 'WORKTREE_RECREATED', 'ROOT_RESOLVED', 'INFRA_RETRY', 'BLOCKER_REPORTED', 'UNBLOCK',
   'GATE_ROUND', 'GATE_RESULT', 'PAUSED', 'RESUMED', 'CANCELLED', 'GIT_OP', 'RECOVERY',
   'ROLLBACK', 'RECOVERY_FAILED', 'WATCHDOG_STOPPED',
 ]);
@@ -155,7 +155,9 @@ export function validateLog(text) {
   try {
     const lines = splitJournalLines(text);
     for (let i = 0; i < lines.length; i++) {
-      const line = lines[i];
+      let line = lines[i];
+      // A leading BOM at the very start of the file is ignored (state-schema.md, section 4).
+      if (i === 0 && line.startsWith('\uFEFF')) line = line.slice(1);
       if (line.trim() === '') { report.empty_lines++; continue; }
       let entry;
       try {

@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `dev-loop-command-cancel`
-- version: 6
+- version: 7
 - owner: Orchestrator
 - scope: behavior of the terminating command `/dev-loop cancel`
 - required: `../references/state-schema.md`, `../references/git-lifecycle.md`
@@ -12,7 +12,12 @@
 - status: approved
 
 Preconditions: a cycle exists, status is not CANCELLED and not COMPLETED, or an
-active batch exists. Shared command rules and notification formats — `index.md`.
+active batch exists. Step 0 of `index.md` applies with one exception:
+`verdict: inconsistent` does not stop the cancel (the cycle is being terminated; new
+event ids are still allocated above the highest id visible in the journal), while
+`verdict: unreadable` (state or journal unreadable) does stop it, because the cycle
+status and its task list cannot be verified. Shared command rules and notification
+formats — `index.md`.
 
 1. Event CANCEL_REQUEST. Immediately create `watchdog.stop` in `execution_dir`
    (`state-schema.md`, section 4a) — the watchdog exits on its first poll; or self-stops

@@ -214,7 +214,9 @@ function scanLog(text) {
   if (text.endsWith('\n')) lines.pop();
   for (let i = 0; i < lines.length; i++) {
     const physical = lines[i];
-    const raw = physical.endsWith('\r') ? physical.slice(0, -1) : physical;
+    let raw = physical.endsWith('\r') ? physical.slice(0, -1) : physical;
+    // A leading BOM at the very start of the file is ignored (state-schema section 4).
+    if (i === 0 && raw.startsWith('\uFEFF')) raw = raw.slice(1);
     if (raw.trim() === '') continue;
     try {
       const entry = { ...parseLogLine(raw), line_no: i + 1 };

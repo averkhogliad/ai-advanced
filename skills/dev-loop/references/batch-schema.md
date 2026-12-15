@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `dev-loop-batch-schema`
-- version: 3
+- version: 4
 - owner: Orchestrator
 - scope: the batch layer — backlog format, queue sources and snapshot, batch.yaml schema, batch states and transitions, failure policy, backlog synchronization
 - required: none
@@ -346,3 +346,7 @@ A refusal leaves the source intact (`batch_not_terminal`, `archive_exists`,
 `already_moved: true` with exit 0. The archive file is read-only: batch settings and
 per-item results stay there; per-item evidence stays in each cycle's
 `.execution/<plan-id>/`. No command writes into `batch-history/` except this move.
+An archived file that the parser cannot read (for example one with YAML block scalars)
+is not an error of the Loop: `dev-loop-report.mjs status` lists it as
+`(<batch-id> (unreadable: <reason>))`, nothing is blocked by it, and batch-id
+uniqueness is judged by file names.

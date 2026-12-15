@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `dev-loop-commands`
-- version: 8
+- version: 9
 - owner: Orchestrator
 - scope: command registry, shared command rules, notification formats
 - required: `../references/state-schema.md`
@@ -41,7 +41,9 @@ the bare `dev-loop <task-statement>` form is `exec`.
    `verdict: incomplete` — close the mutation with `recover` (automatic; explicit mode
    per `../references/state-schema.md`, section 6, when an event has no `ops=`) and
    repeat `check`; `inconsistent` or `unreadable` — stop and route by section 6
-   (RECOVERY_FAILED when unresolvable). Then, before any other action, apply
+   (RECOVERY_FAILED when unresolvable). The exception is `/dev-loop cancel`: it
+   proceeds on `inconsistent` (`cancel.md`); `unreadable` still stops it. Then, before
+   any other action, apply
    `pending-restart.json` (`../references/state-schema.md`, section 4b):
    `restart-requests --op list`; for every entry, run the INFRA_RETRY routing
    (`../workflows/dev-loop.md`, STEP_02.4) and `--op clear --task <id>`. Then the

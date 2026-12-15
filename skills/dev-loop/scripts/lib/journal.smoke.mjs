@@ -82,6 +82,11 @@ const MINUTE_LINE = '19 | 2026-12-10T10:00Z | T1 | GIT_OP | minute';
 const OFFSET_LINE = '20 | 2026-12-10T10:00:00+03:00 | T1 | GIT_OP | offset';
 const MILLIS_LINE = '21 | 2026-12-10T10:00:00.000Z | T1 | GIT_OP | millis';
 
+const bomReport = validateLog('\uFEFF' + CANON_LINE);
+check('bom: a leading BOM at the start of the file is ignored',
+  bomReport.ok === true && bomReport.damaged.length === 0
+  && bomReport.flags.length === 0 && bomReport.last_event_id === 18);
+
 check('ts: canonical seconds are canonical', parseLogLine(CANON_LINE).ts_canonical === true);
 check('ts: minute precision parses as non-canonical', parseLogLine(MINUTE_LINE).ts_canonical === false);
 check('ts: an offset parses as non-canonical', parseLogLine(OFFSET_LINE).ts_canonical === false);
@@ -251,7 +256,8 @@ malformedWith('format: a loop detail with a newline is refused',
 
 check('events: the closed sets are exposed',
   LOG_EVENTS.has('RECOVERY_FAILED') && LOG_EVENTS.has('WATCHDOG_STOPPED')
-  && LOG_EVENTS.has('TRANSITION') && LOOP_EVENTS.has('RECOVERY_FAILED'));
+  && LOG_EVENTS.has('TRANSITION') && LOG_EVENTS.has('ROOT_RESOLVED')
+  && LOOP_EVENTS.has('RECOVERY_FAILED'));
 
 // --- appendLine ----------------------------------------------------------------
 

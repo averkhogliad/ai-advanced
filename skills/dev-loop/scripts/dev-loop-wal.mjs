@@ -407,7 +407,9 @@ function scanLog(text) {
   if (text.endsWith('\n')) lines.pop();
   for (let i = 0; i < lines.length; i++) {
     const physical = lines[i];
-    const raw = physical.endsWith('\r') ? physical.slice(0, -1) : physical;
+    let raw = physical.endsWith('\r') ? physical.slice(0, -1) : physical;
+    // A leading BOM at the very start of the file is ignored (state-schema section 4).
+    if (i === 0 && raw.startsWith('\uFEFF')) raw = raw.slice(1);
     if (raw.trim() === '') continue;
     try {
       const entry = { ...parseLogLine(raw), line_no: i + 1 };
@@ -420,8 +422,8 @@ function scanLog(text) {
         raw: physical,
       });
       // A damaged line still burns its leading id: allocation must never reuse it
-      // (state-schema section 4, ОВ-6). A leading BOM is tolerated for the id scan
-      // only; the line itself stays damaged for check/recovery.
+      // (state-schema section 4, ОВ-6). The BOM at the very start of the file is
+      // removed before parsing; the fallback remains for damaged lines.
       const scanRaw = raw.startsWith('\uFEFF') ? raw.slice(1) : raw;
       const match = /^\s*(\d+)\s*\|/.exec(scanRaw);
       if (match) {
@@ -1204,9 +1206,25 @@ function entryDefects(entries) {
   return defects;
 }
 
-function missingStateFields(data) {
+/**
+ * `worktrees_root` is legal as null while the cycle is PLANNED (or BLOCKED from
+ * PLANNING/PLANNED); it becomes mandatory from RUNNING on and for a BLOCKED cycle
+ * from RUNNING/GATE (state-schema.md, section 3).
+ */
+function rootRequired(data, entries) {
+  if (data.status === 'RUNNING' || data.status === 'GATE' || data.status === 'PAUSED') return true;
+  if (data.status === 'BLOCKED') {
+    const origin = data.blocked_from ?? blockedOriginFromEntries(entries);
+    if (origin === 'PLANNING' || origin === 'PLANNED') return false;
+    return true;
+  }
+  return false;
+}
+
+function missingStateFields(data, entries) {
   const missing = [];
   for (const pathExpr of REQUIRED_STATE_PATHS) {
+    if (pathExpr === 'worktrees_root' && !rootRequired(data, entries)) continue;
     const value = nestedValue(data, pathExpr);
     if (value === undefined || value === null || value === '') missing.push(pathExpr);
   }
@@ -1335,7 +1353,7 @@ function cmdCheck(a, ctx) {
     defects.push({ kind: 'state_unreadable', reason: unreadable.reason, detail: unreadable.detail });
   } else {
     lastApplied = data.last_applied_event_id ?? 0;
-    for (const pathExpr of missingStateFields(data)) {
+    for (const pathExpr of missingStateFields(data, entries)) {
       defects.push({ kind: 'missing_field', path: pathExpr });
     }
     let stateDoc = null;
@@ -1511,7 +1529,7 @@ function cmdRecover(a, ctx) {
   const pending = pendingEntries(entries, lastApplied);
   if (pending.length === 0) {
     const defects = damagedDefects(report);
-    for (const pathExpr of missingStateFields(state.data)) {
+    for (const pathExpr of missingStateFields(state.data, entries)) {
       defects.push({ kind: 'missing_field', path: pathExpr });
     }
     const hasBlockedFrom = state.doc.root.entries.has('blocked_from');

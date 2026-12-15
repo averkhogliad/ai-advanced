@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `dev-loop-state-schema`
-- version: 19
+- version: 20
 - owner: Orchestrator
 - scope: storage layout, state.yaml schema, log.md format, write and recovery protocol
 - required: none
@@ -151,7 +151,7 @@ git_templates:               # resolved from dev-loop/config.yaml at cycle creat
   finalization_subject: "[<plan-id>] Final integration of execution cycle"
 working_branch: exec/<plan-id>
 base_branch: <branch at start>
-worktrees_root: <absolute path outside the repository>
+worktrees_root: <absolute path outside the repository>  # null only while PLANNED (or BLOCKED from PLANNING/PLANNED); fixed by ROOT_RESOLVED before RUNNING
 execution_dir: <absolute path to this cycle's .execution/<plan-id> directory>
 last_applied_event_id: 42
 updated: <ISO-8601>
@@ -194,10 +194,20 @@ Fill rules:
 - `updated` — from the system clock at write time (timestamp rule, section 4).
 - `worktrees_root` — the cycle root `<base>/<plan-id>`, where `base` is
   `git.worktrees_root` or the temp default (section 3a). It is resolved, validated and
-  created by `root-resolve` at the readiness check (`git-lifecycle.md`, section 2a)
-  and fixed in `state.yaml` from the output of that command. It is not N/A:
-  `state-write --from` requires the resolved value. Changing the project's
-  .gitignore is not required.
+  created by `root-resolve` (`git-lifecycle.md`, section 2a). A new cycle
+  (`../commands/exec.md`, step 2) resolves it at the readiness check, and the resolved
+  path is fixed in `state.yaml` when the cycle is created (step 4). A parked cycle
+  created by `/dev-loop plan` does not resolve it: `worktrees_root: null` with a
+  comment is legal while the status is PLANNED and for a BLOCKED cycle whose origin
+  is PLANNING or PLANNED. The exec continuation branch (`../commands/exec.md`)
+  resolves the root and records it with a `ROOT_RESOLVED` event before
+  `PLANNED → RUNNING`. From RUNNING on, and for a BLOCKED cycle whose origin is
+  RUNNING or GATE, the field is mandatory: `check` reports a `missing_field` defect
+  otherwise. `cycle-create` creates the cycle directory only; `state.yaml` comes from
+  `state-write --from`, which requires the resolved value (enforced by
+  `validateFromFields` in `scripts/dev-loop-wal.mjs`). The `null` of a parked cycle
+  is therefore written by `apply-state --setnull worktrees_root --reason <text>` after
+  the state is created. Changing the project's .gitignore is not required.
 - `execution_dir` — absolute path to `<repo-root>/.execution/<plan-id>`. Passed to
   subagents at launch so they can write reports, progress, and state from inside a
   worktree whose cwd is elsewhere. Excluding it from version control is the user's
@@ -353,9 +363,9 @@ recovery (section 6).
 
 Mandatory events: READINESS_PASSED, APPROVAL, APPROVAL_DENIED, PAUSE_REQUEST,
 CANCEL_REQUEST, FORCED_STOP, SESSION_INTERRUPTED, PLAN_UPDATED, TASK_UPDATED,
-TRANSITION, PLAN_BASE_SHIFT, WORKTREE_RECREATED, INFRA_RETRY, BLOCKER_REPORTED,
-UNBLOCK, GATE_ROUND, GATE_RESULT, PAUSED, RESUMED, CANCELLED, GIT_OP, RECOVERY,
-ROLLBACK, RECOVERY_FAILED.
+TRANSITION, PLAN_BASE_SHIFT, WORKTREE_RECREATED, ROOT_RESOLVED, INFRA_RETRY,
+BLOCKER_REPORTED, UNBLOCK, GATE_ROUND, GATE_RESULT, PAUSED, RESUMED, CANCELLED,
+GIT_OP, RECOVERY, ROLLBACK, RECOVERY_FAILED.
 
 The list is closed: `append` / `apply-state` refuse an event outside it with
 `unknown_event`; adding a new event is a code and docs change (`scripts/lib/journal.mjs`
@@ -368,6 +378,12 @@ cause `meta-shift` (the range `plan_base..HEAD` touches only meta paths:
 `plan_base` is re-fixed without verification) or `verification-pass` (the blocking
 plan verification passed: `plan_base` is re-fixed to the current HEAD). Detail:
 old and new `plan_base`, the commit range. Subject — `loop`.
+
+`ROOT_RESOLVED` — the cycle root of a parked PLANNED cycle was resolved at the exec
+continuation branch (`../commands/exec.md`) and recorded in `state.yaml` before
+`PLANNED → RUNNING`. Written through `apply-state`; its `ops=` suffix sets
+`worktrees_root` to the output of `root-resolve`. Detail names the resolved root and
+its base type (`git.worktrees_root` or the temp default). Subject — `loop`.
 
 `WORKTREE_RECREATED` — a missing worktree directory of an active task was recreated
 at the fixed path (`git-lifecycle.md`, section 2, rule 7). Detail: task id, reason,
@@ -393,9 +409,11 @@ the subsequent INFRA_RETRY.
 
 `event_id` — a monotonic integer counter within the cycle: the allocating command
 takes `(the last event_id visible in log.md) + 1` (an empty journal starts at 1).
-A damaged line still burns its leading `<id> |`; a leading BOM is ignored for this
-id scan only, while the line itself stays damaged. The counter never reuses an id:
-orphan ids left by a compensating `ROLLBACK` stay in the journal forever.
+A damaged line still burns its leading `<id> |`. A leading BOM (U+FEFF) at the very
+start of the file is ignored: the first line is parsed and validated like any other
+line. A BOM anywhere else is part of the line and makes it damaged. The counter never
+reuses an id: orphan ids left by a compensating `ROLLBACK` stay in the journal
+forever.
 `last_applied_event_id` mirrors the applied tail for the section 6 comparison; it is
 not the allocation source. History in log.md is not edited or deleted.
 
@@ -797,10 +815,14 @@ Every mutation command starts with step 0:
 2. `verdict: incomplete` — close the mutation with `recover` (automatic; an explicit
    mode per section 6 when the event has no `ops=`) and repeat `check`.
    `verdict: inconsistent` or `unreadable` — stop and route by section 6
-   (RECOVERY_FAILED when unresolvable). Missing mandatory fields are `missing_field`
-   defects; a state without `updated` or `last_applied_event_id` is never consistent.
-   Pending events plus only damaged journal lines stay `incomplete`; duplicate ids, id
-   gaps, missing fields and cross-reference defects make the verdict `inconsistent`.
+   (RECOVERY_FAILED when unresolvable). `/dev-loop cancel` is the one exception: it
+   proceeds on `verdict: inconsistent` (the cycle is being terminated; new event ids
+   are still allocated above the highest id visible in the journal), while
+   `verdict: unreadable` stops it like any other command. Missing mandatory fields
+   are `missing_field` defects; a state without `updated` or `last_applied_event_id`
+   is never consistent. Pending events plus only damaged journal lines stay
+   `incomplete`; duplicate ids, id gaps, missing fields and cross-reference defects
+   make the verdict `inconsistent`.
 3. With `verdict: consistent`, apply `pending-restart.json` (section 4b) and the
    command's step 0a marker before any command action.
 4. Run `fs-check` (`scripts/dev-loop-fs.mjs`) on every mutation command and in

@@ -931,15 +931,44 @@ tmpFixture('dev-loop-wal-smoke-', (root) => {
       JSON.stringify(p3Recover.json));
 
     planDir(repo, 'p5');
-    const p5From = fullFrom(repo, 'p5');
+    const p5From = fullFrom(repo, 'p5', { status: 'PLANNED', tasks: [] });
     const p5Created = run(repo, ['state-write', '--plan', 'p5', '--from', JSON.stringify(p5From)]);
-    const p5NoRoot = readState(repo, 'p5').replace(/^worktrees_root:.*\n/m, '');
-    fs.writeFileSync(statePath(repo, 'p5'), p5NoRoot);
+    const p5NullRoot = readState(repo, 'p5').replace(/^worktrees_root:.*$/m, 'worktrees_root: null');
+    fs.writeFileSync(statePath(repo, 'p5'), p5NullRoot);
     const p5Check = run(repo, ['check', '--plan', 'p5']);
-    check('16. check: worktrees_root is a mandatory state field',
-      p5Created.code === 0 && p5Check.json?.verdict === 'inconsistent'
-      && p5Check.json?.defects?.some((defect) => defect.kind === 'missing_field' && defect.path === 'worktrees_root'),
+    check('16. check: worktrees_root null is legal while PLANNED',
+      p5Created.code === 0 && p5Check.code === 0 && p5Check.json?.verdict === 'consistent'
+      && !(p5Check.json?.defects ?? []).some((defect) => defect.kind === 'missing_field'),
       JSON.stringify(p5Check.json));
+
+    planDir(repo, 'p6');
+    const p6From = fullFrom(repo, 'p6', { status: 'RUNNING', tasks: [] });
+    const p6Created = run(repo, ['state-write', '--plan', 'p6', '--from', JSON.stringify(p6From)]);
+    const p6NullRoot = readState(repo, 'p6').replace(/^worktrees_root:.*$/m, 'worktrees_root: null');
+    fs.writeFileSync(statePath(repo, 'p6'), p6NullRoot);
+    const p6Check = run(repo, ['check', '--plan', 'p6']);
+    check('16. check: worktrees_root becomes mandatory from RUNNING on',
+      p6Created.code === 0 && p6Check.code === 0 && p6Check.json?.verdict === 'inconsistent'
+      && p6Check.json?.defects?.some((defect) => defect.kind === 'missing_field' && defect.path === 'worktrees_root'),
+      JSON.stringify(p6Check.json));
+
+    planDir(repo, 'p7');
+    const p7From = fullFrom(repo, 'p7', { status: 'PLANNED', tasks: [] });
+    const p7Created = run(repo, ['state-write', '--plan', 'p7', '--from', JSON.stringify(p7From)]);
+    const p7NullRoot = readState(repo, 'p7').replace(/^worktrees_root:.*$/m, 'worktrees_root: null');
+    fs.writeFileSync(statePath(repo, 'p7'), p7NullRoot);
+    const p7Root = path.join(root, 'p7-root');
+    const p7Resolved = run(repo, ['apply-state', '--plan', 'p7', '--event', 'ROOT_RESOLVED',
+      '--set', `worktrees_root=${p7Root}`, '--detail', `root=${p7Root} | base_type=temp`]);
+    const p7State = readState(repo, 'p7');
+    const p7Log = readLog(repo, 'p7');
+    const p7Check = run(repo, ['check', '--plan', 'p7']);
+    check('16. apply-state: ROOT_RESOLVED fixes worktrees_root on a PLANNED cycle',
+      p7Created.code === 0 && p7Resolved.code === 0 && p7Resolved.json?.event === 'ROOT_RESOLVED'
+      && p7State.includes(p7Root)
+      && p7Log.split('\n').some((line) => line.includes(' | ROOT_RESOLVED | ') && line.includes(' | ops='))
+      && p7Check.code === 0 && p7Check.json?.verdict === 'consistent',
+      JSON.stringify(p7Resolved.json));
   }
 
   // --- 17. damaged/BOM journals, lost tail, pending+damaged verdict -------------
@@ -959,16 +988,18 @@ tmpFixture('dev-loop-wal-smoke-', (root) => {
       JSON.stringify(damagedAppend.json));
 
     const bomRepo = makeRepo(root, 's17b');
-    writeState(bomRepo, 'p1', stateText({ last: 0 }));
+    writeState(bomRepo, 'p1', stateText({ last: 1 }));
     writeLog(bomRepo, 'p1', [`\uFEFF${logLine(1, 'loop', 'READINESS_PASSED', '-')}`]);
     const bomBefore = run(bomRepo, ['check', '--plan', 'p1']);
     const bomAppend = run(bomRepo, ['append', '--plan', 'p1', '--event', 'PAUSED']);
     const bomAfter = run(bomRepo, ['check', '--plan', 'p1']);
-    check('17. append: a BOM journal line still burns its id',
-      bomBefore.json?.verdict === 'unreadable'
+    check('17. append: a BOM journal line is parsed and its id is not reused',
+      bomBefore.json?.verdict === 'consistent'
+      && !(bomBefore.json?.defects ?? []).some((defect) => defect.kind === 'damaged')
       && bomAppend.code === 0 && bomAppend.json?.event_id === 2
       && logIds(readLog(bomRepo, 'p1')).includes(2)
-      && bomAfter.json?.verdict !== 'consistent',
+      && !(bomAfter.json?.defects ?? []).some((defect) => defect.kind === 'damaged')
+      && bomAfter.json?.verdict === 'consistent',
       JSON.stringify(bomAppend.json));
 
     const garbageRepo = makeRepo(root, 's17c');
@@ -1202,6 +1233,27 @@ tmpFixture('dev-loop-wal-smoke-', (root) => {
       '--set', 'budget.max_infra_retries=09']);
     check('20. a leading zero max_infra_retries is bad_value',
       leadingZero.code === 4 && leadingZero.json?.reason === 'bad_value', JSON.stringify(leadingZero.json));
+  }
+
+  // --- 21. cancel append on an inconsistent journal ----------------------------
+  {
+    const repo = makeRepo(root, 's21');
+    writeState(repo, 'p1', stateText({ status: 'RUNNING', last: 3 }));
+    writeLog(repo, 'p1', [
+      logLine(1, 'loop', 'READINESS_PASSED', '-'),
+      logLine(1, 'loop', 'APPROVAL', 'by user'),
+      '3 | not a valid line',
+    ]);
+    const before = run(repo, ['check', '--plan', 'p1']);
+    const cancelAppend = run(repo, ['append', '--plan', 'p1', '--event', 'CANCEL_REQUEST']);
+    check('21. append CANCEL_REQUEST proceeds on an inconsistent journal',
+      before.code === 0 && before.json?.verdict === 'inconsistent'
+      && (before.json?.defects ?? []).some((defect) => defect.kind === 'duplicate_id')
+      && (before.json?.defects ?? []).some((defect) => defect.kind === 'damaged')
+      && cancelAppend.code === 0 && cancelAppend.json?.event_id === 4
+      && cancelAppend.json?.event_id > 3
+      && readLog(repo, 'p1').trim().split('\n').pop().startsWith('4 | '),
+      `${JSON.stringify(before.json)} ${JSON.stringify(cancelAppend.json)}`);
   }
 
   finish();
