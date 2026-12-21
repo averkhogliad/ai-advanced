@@ -100,7 +100,7 @@ Action required: <no | what is required from the user>
 | CANCELLED | preserved/deleted, branches | no |
 | RECOVERY_FAILED | check discrepancies, decision | yes |
 | BATCH_STARTED | batch opened: queue size, source, strategy, failure policy | no, informational |
-| ITEM_STARTED / ITEM_COMPLETED | batch item cycle start / completion: item id, plan id, result | no, informational |
+| ITEM_STARTED / ITEM_COMPLETED / ITEM_SATISFIED | batch item cycle start / completion, or the item recorded as already integrated in the base: item id, plan id, result | no, informational |
 | ITEM_BLOCKED | batch item BLOCKED: cause, what to decide | yes |
 | BATCH_BLOCKED | batch halted: systemic failure or stop policy, queue position | yes |
 | BATCH_PAUSED / BATCH_RESUMED | batch state, queue position | no |

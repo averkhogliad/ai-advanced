@@ -29,7 +29,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 import { ScriptError, KINDS, exitCodeOf } from './lib/errors.mjs';
-import { KIND, parseDoc, readData, editDoc } from './lib/state-io.mjs';
+import { KIND, parseDoc, readData, editDoc, isFullGitHash } from './lib/state-io.mjs';
 import { TS_CANONICAL_RE } from './lib/journal.mjs';
 import {
   BatchError, assertBatchId, assertBatchIdAvailable, assertItemId, assertPlanId,
@@ -47,7 +47,7 @@ const USAGE = 'usage: node dev-loop-batch.mjs '
   + '<queue-resolve|snapshot|item-select|item-apply|batch-apply|systemic-scan|archive|continue-check> '
   + '[--repo <path>] [--source <path|openspec>] [--format queue|selection] [--batch-id <id>] '
   + '[--batch <id>] [--item <id>] [--op <op>] [--plan <plan-id>] [--result <text>] '
-  + '[--kind item-scoped|systemic] [--reason <text>] [--requeue <item-id>]... [--dry-run]';
+  + '[--kind item-scoped|systemic] [--reason <text>] [--commit <sha>] [--requeue <item-id>]... [--dry-run]';
 
 const FLAGS = {
   'queue-resolve': {
@@ -59,7 +59,7 @@ const FLAGS = {
   'item-select': { '--repo': 'repo', '--batch': 'batch' },
   'item-apply': {
     '--repo': 'repo', '--batch': 'batch', '--item': 'item', '--op': 'op',
-    '--plan': 'plan', '--result': 'result', '--kind': 'kind',
+    '--plan': 'plan', '--result': 'result', '--kind': 'kind', '--commit': 'commit',
   },
   'batch-apply': {
     '--repo': 'repo', '--batch': 'batch', '--op': 'op', '--reason': 'reason',
@@ -81,7 +81,7 @@ const NEEDS = {
   'continue-check': [],
 };
 
-const ITEM_OPS = new Set(['start', 'done', 'blocked']);
+const ITEM_OPS = new Set(['start', 'done', 'satisfied', 'blocked']);
 const BATCH_OPS = new Set(['start', 'pause', 'resume', 'block', 'complete', 'cancel', 'refreeze-tools']);
 const BLOCK_KINDS = new Set(['item-scoped', 'systemic']);
 
@@ -215,12 +215,13 @@ function resultWithDivergence(result, divergence) {
 
 function countsOf(items) {
   const counts = {
-    pending: 0, running: 0, done: 0, blocked: 0,
+    pending: 0, running: 0, done: 0, satisfied: 0, blocked: 0,
   };
   for (const item of items) {
     if (item.status === 'PENDING') counts.pending++;
     else if (item.status === 'RUNNING') counts.running++;
     else if (item.status === 'DONE') counts.done++;
+    else if (item.status === 'SATISFIED') counts.satisfied++;
     else if (item.status === 'BLOCKED') counts.blocked++;
   }
   return counts;
@@ -403,7 +404,7 @@ function cascadeOf(items, blockedId) {
 }
 
 function cmdItemApply(a, repo) {
-  if (!ITEM_OPS.has(a.op)) refused('bad_op', '--op must be start|done|blocked');
+  if (!ITEM_OPS.has(a.op)) refused('bad_op', '--op must be start|done|satisfied|blocked');
   assertItemId(a.item, 'item-id');
   if (a.op === 'start' && a.plan === undefined) refused('missing_argument', 'item-apply --op start requires --plan');
   if (a.op === 'start') assertPlanId(a.plan);
@@ -414,6 +415,10 @@ function cmdItemApply(a, repo) {
   if (a.op === 'blocked') {
     if (a.kind === undefined) refused('missing_argument', 'item-apply --op blocked requires --kind');
     if (!BLOCK_KINDS.has(a.kind)) refused('bad_kind', '--kind must be item-scoped or systemic');
+  }
+  if (a.op === 'satisfied') {
+    if (a.commit === undefined) refused('missing_argument', 'item-apply --op satisfied requires --commit');
+    if (!isFullGitHash(a.commit)) refused('bad_commit', '--commit must be a full 40-hex git hash');
   }
 
   const batch = loadActiveBatch(repo, a.batch);
@@ -430,9 +435,10 @@ function cmdItemApply(a, repo) {
       refused('bad_state', `item ${a.item} is ${item.status}; start requires PENDING`);
     }
     const byId = new Map(batch.data.items.map((entry) => [entry.id, entry]));
-    const missing = (item.requires ?? []).filter((req) => !byId.get(req) || byId.get(req).status !== 'DONE');
+    const missing = (item.requires ?? []).filter((req) => !byId.get(req)
+      || !['DONE', 'SATISFIED'].includes(byId.get(req).status));
     if (missing.length > 0) {
-      refused('guard_fails', `item ${a.item} requires DONE: ${missing.join(', ')}`);
+      refused('guard_fails', `item ${a.item} requires DONE|SATISFIED: ${missing.join(', ')}`);
     }
     const preflight = preflightTooling(batch.freeze, skillRoot());
     if (!preflight.ok) {
@@ -479,6 +485,44 @@ function cmdItemApply(a, repo) {
     }];
     const edits = [
       { op: 'set', path: `items[id=${a.item}].status`, value: 'DONE' },
+      { op: 'set', path: `items[id=${a.item}].result`, value: result },
+    ];
+    return applyItemMutation({
+      a, repo, batch, events, edits, syncPlan, toolingFrozen: batch.freeze !== null, op: a.op,
+    });
+  }
+
+  // satisfied — the change is already in the base line (batch-schema.md section 7).
+  if (a.op === 'satisfied') {
+    if (item.status !== 'PENDING' && item.status !== 'RUNNING') {
+      refused('bad_state', `item ${a.item} is ${item.status}; satisfied requires PENDING|RUNNING`);
+    }
+    if (batch.data.status !== 'RUNNING') {
+      refused('guard_fails', `item-apply satisfied requires batch RUNNING, current ${batch.data.status}`);
+    }
+    const git = spawnSync('git', ['merge-base', '--is-ancestor', a.commit, 'HEAD'], {
+      cwd: repo, encoding: 'utf8',
+    });
+    if (git.error) {
+      failed('git_error', `git merge-base could not be spawned: ${git.error.message}`);
+    }
+    if (git.status !== 0) {
+      refused('not_in_base', `commit ${a.commit} is not reachable from HEAD: ${excerpt(git.stderr || git.stdout)}`, {
+        commit: a.commit,
+      });
+    }
+    const syncPlan = buildSyncPlan({
+      repo, batch: batch.data,
+      changes: [{ id: a.item, status: 'done', plan_id: item.plan_id ?? undefined }],
+    });
+    const divergence = divergenceOf(syncPlan, a.item);
+    const result = resultWithDivergence(a.result, divergence);
+    const events = [{
+      event: 'ITEM_SATISFIED',
+      detail: buildDetail([['item', a.item], ['result', result]]) + syncSuffix(divergence),
+    }];
+    const edits = [
+      { op: 'set', path: `items[id=${a.item}].status`, value: 'SATISFIED' },
       { op: 'set', path: `items[id=${a.item}].result`, value: result },
     ];
     return applyItemMutation({
@@ -751,15 +795,18 @@ function cmdBatchApply(a, repo) {
     if (status !== 'RUNNING' && status !== 'PAUSED') {
       refused('guard_fails', `complete requires a running-family batch, current ${status}`);
     }
-    if (!batch.data.items.every((item) => item.status === 'DONE' || item.status === 'BLOCKED')) {
-      refused('batch_not_terminal', 'complete requires every item DONE|BLOCKED');
+    if (!batch.data.items.every((item) =>
+      item.status === 'DONE' || item.status === 'SATISFIED' || item.status === 'BLOCKED')) {
+      refused('batch_not_terminal', 'complete requires every item DONE|SATISFIED|BLOCKED');
     }
     const done = batch.data.items.filter((item) => item.status === 'DONE').length;
     const blocked = batch.data.items.filter((item) => item.status === 'BLOCKED').length;
+    const satisfied = batch.data.items.filter((item) => item.status === 'SATISFIED').length;
     events = [{
       event: 'BATCH_COMPLETED',
       detail: buildDetail([
-        ['done', done], ['blocked', blocked], ['strategy', batch.data.integration_strategy],
+        ['done', done], ['blocked', blocked], ['satisfied', satisfied > 0 ? satisfied : null],
+        ['strategy', batch.data.integration_strategy],
       ]),
     }];
     edits = [{ op: 'set', path: 'status', value: 'COMPLETED' }, { op: 'set-null', path: 'paused_from' }];

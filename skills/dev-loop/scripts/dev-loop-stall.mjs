@@ -7,8 +7,9 @@
  * Tracked background process started by the Orchestrator right after
  * `batch-apply --op start`. In a healthy state it prints nothing. A stall is:
  * batch RUNNING, a non-empty PENDING remainder, the last item event in
- * loop-log.md is ITEM_COMPLETED (no ITEM_STARTED after it), silence longer than
- * `batch.stall_timeout_min`, and no fresh item-cycle session state.
+ * loop-log.md is ITEM_COMPLETED or ITEM_SATISFIED (no ITEM_STARTED after it),
+ * silence longer than `batch.stall_timeout_min`, and no fresh item-cycle
+ * session state.
  *
  * Exit codes and stdout (one JSON line on exit):
  *   0 — silent stop: {"reason":"batch_paused|batch_terminal|stopped|max_lifetime"}
@@ -169,7 +170,8 @@ function hasFreshSession(batch) {
 function nextPending(batch) {
   const byId = new Map(batch.items.map((item) => [item.id, item]));
   return batch.items.find((item) => item.status === 'PENDING'
-    && (item.requires ?? []).every((id) => byId.get(id) && byId.get(id).status === 'DONE'))
+    && (item.requires ?? []).every((id) => byId.get(id)
+      && (byId.get(id).status === 'DONE' || byId.get(id).status === 'SATISFIED')))
     ?? batch.items.find((item) => item.status === 'PENDING')
     ?? null;
 }
@@ -209,11 +211,11 @@ function tick() {
     let last = null;
     for (const entry of entries) {
       if (entry.event === 'ITEM_STARTED' || entry.event === 'ITEM_COMPLETED'
-        || entry.event === 'ITEM_BLOCKED') {
+        || entry.event === 'ITEM_SATISFIED' || entry.event === 'ITEM_BLOCKED') {
         last = entry;
       }
     }
-    if (last && last.event === 'ITEM_COMPLETED') {
+    if (last && (last.event === 'ITEM_COMPLETED' || last.event === 'ITEM_SATISFIED')) {
       const stamp = Date.parse(last.ts);
       if (!Number.isFinite(stamp)) fail(`the last ITEM_COMPLETED stamp is unreadable: ${last.ts}`);
       const idleMs = Date.now() - stamp;

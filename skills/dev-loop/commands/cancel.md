@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `dev-loop-command-cancel`
-- version: 7
+- version: 8
 - owner: Orchestrator
 - scope: behavior of the terminating command `/dev-loop cancel`
 - required: `../references/state-schema.md`, `../references/git-lifecycle.md`
@@ -48,3 +48,10 @@ byte verification to `.execution/batch-history/<batch-id>.yaml`). Create the bat
 stall marker with `dev-loop-note.mjs stop-file --exec-dir <execution_dir> --op create
 --file stall.stop`. Items not started stay not started; for them the source is left
 untouched (backlog entries keep their `queued` status).
+
+The batch failure routing also cancels a single item cycle while the batch stays
+RUNNING (`batch-schema.md`, section 5, rule 5, and section 7, rule 6): steps 1-7
+above only — the batch command (`batch-apply --op cancel`) is not part of that
+routing, and no batch stall marker is created. The item stays BLOCKED (or is
+recorded SATISFIED) in `batch.yaml`; the cycle evidence stays in
+`.execution/<plan-id>/`.

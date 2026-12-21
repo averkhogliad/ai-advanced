@@ -29,11 +29,12 @@ const PLAN_BATCH_ACTION_COMPLETED = 'for a provider whose contract defines a pla
 
 /**
  * EVENT_MAP — data mirror of commands/index.md, section "Mandatory notification
- * events". The 20 table rows are stored as 23 separate events (composite rows
- * PAUSED/RESUMED, ITEM_STARTED/ITEM_COMPLETED, BATCH_PAUSED/BATCH_RESUMED are
- * split). `subject` selects the first header field (`plan` or `batch`); `action`
- * is the default `Action required` line, verbatim from the table. The list is
- * closed: a new event is a docs + code delivery (see the doc note).
+ * events". The 21 table rows are stored as 24 separate events (composite rows
+ * PAUSED/RESUMED, ITEM_STARTED/ITEM_COMPLETED/ITEM_SATISFIED,
+ * BATCH_PAUSED/BATCH_RESUMED are split). `subject` selects the first header
+ * field (`plan` or `batch`); `action` is the default `Action required` line,
+ * verbatim from the table. The list is closed: a new event is a docs + code
+ * delivery (see the doc note).
  */
 export const EVENT_MAP = Object.freeze({
   APPROVAL_REQUEST: { subject: 'plan', action: 'yes: consent or refusal' },
@@ -56,6 +57,7 @@ export const EVENT_MAP = Object.freeze({
   BATCH_STARTED: { subject: 'batch', action: 'no, informational' },
   ITEM_STARTED: { subject: 'batch', action: 'no, informational' },
   ITEM_COMPLETED: { subject: 'batch', action: 'no, informational' },
+  ITEM_SATISFIED: { subject: 'batch', action: 'no, informational' },
   ITEM_BLOCKED: { subject: 'batch', action: 'yes' },
   BATCH_BLOCKED: { subject: 'batch', action: 'yes' },
   BATCH_PAUSED: { subject: 'batch', action: 'no' },
@@ -188,11 +190,12 @@ export function renderBatchBlock(batch) {
   const data = batch;
   const items = data.items ?? [];
   const done = items.filter((item) => item.status === 'DONE').length;
+  const satisfied = items.filter((item) => item.status === 'SATISFIED').length;
   const blocked = items.filter((item) => item.status === 'BLOCKED').length;
   const pending = items.filter((item) => item.status === 'PENDING').length;
   const byId = new Map(items.map((item) => [item.id, item]));
   const next = items.find((item) => item.status === 'PENDING'
-    && (item.requires ?? []).every((id) => byId.get(id)?.status === 'DONE'))
+    && (item.requires ?? []).every((id) => ['DONE', 'SATISFIED'].includes(byId.get(id)?.status)))
     ?? items.find((item) => item.status === 'PENDING');
   const nextPos = next ? items.indexOf(next) + 1 : null;
   lines.push(
@@ -200,7 +203,8 @@ export function renderBatchBlock(batch) {
     + ` | integration_strategy: ${dash(data.integration_strategy)}`
     + ` | on_item_failure: ${dash(data.on_item_failure)}`,
   );
-  lines.push(`queue: done ${done} / blocked ${blocked} / pending ${pending} of ${items.length}; `
+  lines.push(`queue: done ${done}` + (satisfied > 0 ? ` / satisfied ${satisfied}` : '')
+    + ` / blocked ${blocked} / pending ${pending} of ${items.length}; `
     + (next ? `next: ${next.id} (pos ${nextPos}/${items.length})` : 'next: -'));
   lines.push('| id | title | status | plan_id | result |');
   lines.push('|---|---|---|---|---|');

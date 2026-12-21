@@ -196,6 +196,19 @@ function withPath(extra) {
   return { ...process.env, PATH: extra };
 }
 
+function seedCommit(repo, relFile, message) {
+  write(path.join(repo, relFile), 'seed\n');
+  let res = spawnSync('git', ['add', relFile], { cwd: repo, encoding: 'utf8' });
+  if (res.status !== 0) throw new Error(`git add failed: ${res.stderr.trim()}`);
+  res = spawnSync('git', [
+    '-c', 'user.name=bot', '-c', 'user.email=bot@example.com', 'commit', '-qm', message,
+  ], { cwd: repo, encoding: 'utf8' });
+  if (res.status !== 0) throw new Error(`git commit failed: ${res.stderr.trim()}`);
+  res = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: repo, encoding: 'utf8' });
+  if (res.status !== 0) throw new Error(`git rev-parse failed: ${res.stderr.trim()}`);
+  return res.stdout.trim();
+}
+
 // ===============================================================================
 // 1-7: queue resolution and validation
 // ===============================================================================
@@ -272,6 +285,24 @@ tmpFixture('dev-loop-batch-smoke-queue-', (root) => {
     && openspec.json.queue[0].title === 'One'
     && openspec.json.queue[1].title === 'ch-2'
     && openspec.json.queue[0].statement === 'openspec:ch-1');
+  const namePath = fakeOpenspec(root, 'echo [{"name":"ch-1","title":"One"},{"name":"ch-2"}]');
+  const byName = run(openspecRepo, ['queue-resolve'], CLI, { env: withPath(namePath) });
+  check('4. openspec adapter accepts change.name (CLI 2.x)',
+    ok(byName) && byName.json.provider === 'openspec'
+    && byName.json.queue.length === 2
+    && byName.json.queue[0].id === 'ch-1'
+    && byName.json.queue[0].title === 'One'
+    && byName.json.queue[1].id === 'ch-2'
+    && byName.json.queue[1].title === 'ch-2'
+    && byName.json.queue[0].statement === 'openspec:ch-1');
+  const bothPath = fakeOpenspec(root, 'echo [{"id":"id-1","name":"name-1","title":"Both"}]');
+  const byBoth = run(openspecRepo, ['queue-resolve'], CLI, { env: withPath(bothPath) });
+  check('4. openspec adapter prefers id over name when both are present',
+    ok(byBoth) && byBoth.json.queue[0].id === 'id-1');
+  const namelessPath = fakeOpenspec(root, 'echo [{"title":"NoId"}]');
+  const nameless = run(openspecRepo, ['queue-resolve'], CLI, { env: withPath(namelessPath) });
+  check('4. openspec entry without id or name is explicit (3 openspec_failed)',
+    nameless.code === 3 && nameless.json.reason === 'openspec_failed');
   const failingPath = fakeOpenspec(root, process.platform === 'win32' ? 'exit /b 7' : 'exit 7');
   const failing = run(openspecRepo, ['queue-resolve'], CLI, { env: withPath(failingPath) });
   check('4. openspec failure is explicit (3 openspec_failed)',
@@ -650,6 +681,63 @@ tmpFixture('dev-loop-batch-smoke-failures-', (root) => {
 });
 
 // ===============================================================================
+// C1: SATISFIED — an item already integrated in the base
+// ===============================================================================
+
+tmpFixture('dev-loop-batch-smoke-satisfied-', (root) => {
+  const repo = makeRepo(root, 'satisfied');
+  writeBacklog(repo, [
+    '- id: A', '  title: Alpha', '  statement: do alpha', '  status: queued',
+    '- id: B', '  title: Beta', '  statement: do beta', '  status: queued', '  requires: [A]',
+    '',
+  ].join('\n'));
+  run(repo, ['snapshot', '--batch-id', 'at1']);
+  run(repo, ['batch-apply', '--batch', 'at1', '--op', 'start']);
+  const sha = seedCommit(repo, 'seed.txt', 'base already implements A');
+
+  const noCommit = run(repo, ['item-apply', '--batch', 'at1', '--item', 'A', '--op', 'satisfied', '--result', 'x']);
+  check('C1. satisfied without --commit is 2 missing_argument',
+    noCommit.code === 2 && noCommit.json.reason === 'missing_argument');
+  const badHash = run(repo, ['item-apply', '--batch', 'at1', '--item', 'A', '--op', 'satisfied', '--result', 'x', '--commit', 'abc']);
+  check('C1. satisfied with a short hash is 2 bad_commit',
+    badHash.code === 2 && badHash.json.reason === 'bad_commit');
+  const badCommit = run(repo, ['item-apply', '--batch', 'at1', '--item', 'A', '--op', 'satisfied', '--result', 'x', '--commit', 'f'.repeat(40)]);
+  check('C1. satisfied with an out-of-base commit is 2 not_in_base, nothing changed',
+    badCommit.code === 2 && badCommit.json.reason === 'not_in_base'
+    && loadBatch(repo).items[0].status === 'PENDING');
+  run(repo, ['batch-apply', '--batch', 'at1', '--op', 'pause']);
+  const pausedSat = run(repo, ['item-apply', '--batch', 'at1', '--item', 'A', '--op', 'satisfied', '--result', 'x', '--commit', sha]);
+  check('C1. satisfied on a PAUSED batch is 2 guard_fails',
+    pausedSat.code === 2 && pausedSat.json.reason === 'guard_fails');
+  run(repo, ['batch-apply', '--batch', 'at1', '--op', 'resume']);
+
+  const satisfied = run(repo, ['item-apply', '--batch', 'at1', '--item', 'A', '--op', 'satisfied', '--result', `already integrated: main ${sha}`, '--commit', sha]);
+  check('C1. satisfied: item SATISFIED + result + ITEM_SATISFIED',
+    ok(satisfied) && satisfied.json.status === 'SATISFIED'
+    && loadBatch(repo).items[0].status === 'SATISFIED'
+    && loadBatch(repo).items[0].result === `already integrated: main ${sha}`
+    && read(loopPath(repo)).includes(`ITEM_SATISFIED | item=A | result=already integrated: main ${sha}`));
+  check('C1. satisfied: backlog entry is done', read(backlogPath(repo)).includes('  status: done'));
+  check('C1. satisfied: continuation.next is the dependent item',
+    satisfied.json.continuation.required === true && satisfied.json.continuation.next === 'B');
+  const again = run(repo, ['item-apply', '--batch', 'at1', '--item', 'A', '--op', 'satisfied', '--result', 'x', '--commit', sha]);
+  check('C1. repeat satisfied is 2 bad_state', again.code === 2 && again.json.reason === 'bad_state');
+  const select = run(repo, ['item-select', '--batch', 'at1']);
+  check('C1. item-select: SATISFIED dependency does not block',
+    ok(select) && select.json.item.id === 'B' && select.json.counts.satisfied === 1
+    && select.json.replay.consistent === true);
+  const startB = run(repo, ['item-apply', '--batch', 'at1', '--item', 'B', '--op', 'start', '--plan', 'cb']);
+  check('C1. start with a SATISFIED requires passes',
+    ok(startB) && startB.json.status === 'RUNNING');
+  const blockB = run(repo, ['item-apply', '--batch', 'at1', '--item', 'B', '--op', 'blocked', '--result', 'boom', '--kind', 'item-scoped']);
+  check('C1. item-scoped blocked still routes item-scoped', ok(blockB));
+  const complete = run(repo, ['batch-apply', '--batch', 'at1', '--op', 'complete']);
+  check('C1. complete counts satisfied and completes',
+    ok(complete) && loadBatch(repo).status === 'COMPLETED'
+    && read(loopPath(repo)).includes('BATCH_COMPLETED | done=0 | blocked=1 | satisfied=1 | strategy=squash'));
+});
+
+// ===============================================================================
 // 19-23: systemic-scan, replay, archive, arg surface, byte integrity
 // ===============================================================================
 
@@ -926,6 +1014,12 @@ tmpFixture('dev-loop-batch-smoke-stall-', (root) => {
   check('D10. stall above the threshold exits 2 batch_stall with the next item',
     stalled.code === 2 && stalled.json.reason === 'batch_stall'
     && stalled.json.item === 'A' && stalled.json.idle_ms > 0);
+
+  write(loopPath(repo), `${loopLine(OLD, 'st1', 'ITEM_SATISFIED', 'item=A | result=already integrated')}\n`);
+  const satisfiedStall = runNoRepo(['--dir', execution, '--timeout-min', '1', '--poll-sec', '1', '--max-lifetime-sec', '5'], STALL);
+  check('D10. stall after ITEM_SATISFIED fires the wake-up',
+    satisfiedStall.code === 2 && satisfiedStall.json.reason === 'batch_stall'
+    && satisfiedStall.json.item === 'A' && satisfiedStall.json.idle_ms > 0);
 
   writeBatch(repo, { id: 'st1', status: 'PAUSED', pausedFrom: 'RUNNING', items: [item('A')] });
   const paused = runNoRepo(['--dir', execution, '--timeout-min', '1', '--poll-sec', '1'], STALL);

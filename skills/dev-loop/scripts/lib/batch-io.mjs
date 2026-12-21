@@ -34,7 +34,7 @@ export const ID_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
 export const BATCH_STATUSES = Object.freeze([
   'READY', 'RUNNING', 'PAUSED', 'BLOCKED', 'COMPLETED', 'CANCELLED',
 ]);
-export const ITEM_STATUSES = Object.freeze(['PENDING', 'RUNNING', 'DONE', 'BLOCKED']);
+export const ITEM_STATUSES = Object.freeze(['PENDING', 'RUNNING', 'DONE', 'SATISFIED', 'BLOCKED']);
 export const TERMINAL_BATCH_STATUSES = new Set(['COMPLETED', 'CANCELLED']);
 export const ACTIVE_BATCH_STATUSES = new Set(['READY', 'RUNNING', 'PAUSED', 'BLOCKED']);
 
@@ -46,14 +46,15 @@ export const DEFAULTS = Object.freeze({
 });
 
 export const BATCH_EVENTS = new Set([
-  'BATCH_STARTED', 'ITEM_STARTED', 'ITEM_COMPLETED', 'ITEM_BLOCKED', 'BATCH_BLOCKED',
-  'BATCH_PAUSED', 'BATCH_RESUMED', 'BATCH_COMPLETED', 'BATCH_CANCELLED', 'BATCH_REFROZEN',
+  'BATCH_STARTED', 'ITEM_STARTED', 'ITEM_COMPLETED', 'ITEM_SATISFIED', 'ITEM_BLOCKED',
+  'BATCH_BLOCKED', 'BATCH_PAUSED', 'BATCH_RESUMED', 'BATCH_COMPLETED', 'BATCH_CANCELLED',
+  'BATCH_REFROZEN',
 ]);
 
 const DETAIL_KEYS = new Set([
   'item', 'plan', 'dependency', 'requeue', 'by', 'sync', 'result', 'reason',
   'items', 'strategy', 'on_item_failure', 'paused_from', 'done', 'blocked',
-  'changes', 'paths',
+  'satisfied', 'changes', 'paths',
 ]);
 
 const TOOLING_CORE = ['SKILL.md', 'scripts/dev-loop-fs.mjs', 'scripts/utc-now.mjs'];
@@ -429,10 +430,15 @@ function openspecQueue(repo) {
   if (!list) failed('openspec_failed', 'openspec output must be a JSON array of changes');
   const queue = [];
   for (const entry of list) {
-    if (!isPlainObject(entry) || typeof entry.id !== 'string' || entry.id.trim() === '') {
-      failed('openspec_failed', `openspec change has no id: ${excerpt(JSON.stringify(entry))}`);
+    const rawId = isPlainObject(entry)
+      ? (typeof entry.id === 'string' && entry.id.trim() !== ''
+        ? entry.id
+        : (typeof entry.name === 'string' ? entry.name : ''))
+      : '';
+    if (!isPlainObject(entry) || rawId.trim() === '') {
+      failed('openspec_failed', `openspec change has no id/name: ${excerpt(JSON.stringify(entry))}`);
     }
-    const id = entry.id.trim();
+    const id = rawId.trim();
     queue.push({
       id,
       title: typeof entry.title === 'string' && entry.title.trim() !== '' ? entry.title : id,
@@ -620,7 +626,8 @@ export function replayBatch(batch, loopEntries) {
         item.plan_id = machine.plan;
         item.plan_touched = true;
       }
-    } else if (entry.event === 'ITEM_COMPLETED' || entry.event === 'ITEM_BLOCKED') {
+    } else if (entry.event === 'ITEM_COMPLETED' || entry.event === 'ITEM_SATISFIED'
+      || entry.event === 'ITEM_BLOCKED') {
       if (!machine.item) {
         unchecked.push({
           line_no: entry.line_no, event: entry.event, detail: entry.detail,
@@ -629,7 +636,8 @@ export function replayBatch(batch, loopEntries) {
       }
       const item = replayItem(projection, machine.item, entry.line_no, differences);
       if (!item) continue;
-      item.status = entry.event === 'ITEM_COMPLETED' ? 'DONE' : 'BLOCKED';
+      item.status = entry.event === 'ITEM_COMPLETED' ? 'DONE'
+        : (entry.event === 'ITEM_SATISFIED' ? 'SATISFIED' : 'BLOCKED');
     } else if (entry.event === 'BATCH_PAUSED') {
       projection.paused_from = projection.status;
       projection.status = 'PAUSED';
@@ -710,8 +718,9 @@ export function replayBatch(batch, loopEntries) {
 
 export function nextExecutable(items) {
   const byId = new Map(items.map((item) => [item.id, item]));
+  const satisfied = (id) => ['DONE', 'SATISFIED'].includes(byId.get(id)?.status);
   return items.find((item) => item.status === 'PENDING'
-    && (item.requires ?? []).every((id) => byId.get(id) && byId.get(id).status === 'DONE')) ?? null;
+    && (item.requires ?? []).every((id) => satisfied(id))) ?? null;
 }
 
 /**
@@ -746,7 +755,8 @@ export function continuationFor(batch, { blockDetail = null } = {}) {
       state = 'continue';
       nextItem = next.id;
       reason = `next=${next.id}`;
-    } else if (batch.items.every((item) => item.status === 'DONE' || item.status === 'BLOCKED')) {
+    } else if (batch.items.every((item) =>
+      item.status === 'DONE' || item.status === 'SATISFIED' || item.status === 'BLOCKED')) {
       state = 'complete';
       reason = 'all_terminal';
     } else {

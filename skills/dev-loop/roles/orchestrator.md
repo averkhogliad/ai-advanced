@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `loop-orchestrator`
-- version: 13
+- version: 14
 - required: `../commands/index.md`, `../references/state-schema.md`
 - references: `../references/state-machine.md`, `../references/git-lifecycle.md`, `../references/agent-contracts.md`, `../workflows/dev-loop.md`
 - related: `../roles/planner.md`
@@ -133,7 +133,11 @@ mandatory extent (SKILL.md, section 3, rule 7).
     (`item-apply`), batch events in `loop-log.md` through `batch-apply` / `item-apply`,
     the `continue-check` auto-continuation invariant, the `dev-loop-stall.mjs` guard,
     and `archive --batch` for a terminal batch. At most one active batch at a time —
-    the mirror of the cycle invariant.
+    the mirror of the cycle invariant. The already-integrated cross-check belongs to
+    the batch Approval (`../commands/batch.md`, step 6), an already-integrated item
+    is recorded by `item-apply --op satisfied` (`batch-schema.md`, section 7,
+    rule 6), and a BLOCKED item cycle is released before the next dispatch or
+    resume (`batch-schema.md`, section 5, rule 5).
 
 ## Input
 

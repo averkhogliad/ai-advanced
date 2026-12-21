@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `dev-loop-command-resume`
-- version: 4
+- version: 5
 - owner: Orchestrator
 - scope: behavior of the resuming command `/dev-loop resume`
 - required: `../references/state-schema.md`, `../references/state-machine.md`, `../references/agent-contracts.md`
@@ -50,7 +50,11 @@ With a batch in status PAUSED: resume the active item cycle (steps above), then
 continues. With a batch in status BLOCKED: resolve the cause per `batch-schema.md`,
 section 5 and use `batch-apply --op resume [--requeue <item-id>]...`; `--requeue`
 returns a BLOCKED item to PENDING with `result: null`, without it the item stays
-BLOCKED by the user's decision. Batch resume is rejected while active blockers remain
+BLOCKED by the user's decision. Every BLOCKED item cycle of the batch is released
+before the batch resume (`batch-schema.md`, section 5, rule 5): run the cancel
+protocol on it — including the cycle of a requeued item, whose re-run starts a fresh
+cycle. Without the release the next item dispatch is refused with `dev_lane_busy`.
+Batch resume is rejected while active blockers remain
 unresolved. Delete the batch stall marker with
 `node <skill-dir>/scripts/dev-loop-note.mjs stop-file --exec-dir <execution_dir> --op delete
 --file stall.stop` and start `scripts/dev-loop-stall.mjs --dir <execution_dir>` after

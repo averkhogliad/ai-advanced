@@ -5,7 +5,7 @@
 - id: `batch-loop`
 - name: Batch Loop
 - purpose: sequential execution of a queue of prepared changes as full cycles, each integrated into the base branch before the next starts
-- version: 2
+- version: 3
 - scope: batch execution from status RUNNING to a terminal state
 - owner: Orchestrator
 - participants: Orchestrator (item cycles run the standard cycle roles per `dev-loop.md`)
@@ -58,7 +58,11 @@ The dispatch loop is explicit: BSTEP_01 → BSTEP_02 repeat until an exit condit
      references the batch); the statement comes from the queue snapshot; the cycle's
      `integration` strategy and `git_templates` resolve as usual at cycle creation.
      The cycle structure is created by the Orchestrator through the standard exec
-     path, not by a batch command.
+     path, not by a batch command. A refusal of the cycle-start path with
+     `dev_lane_busy` that names a batch item's cycle means the lane release of the
+     failure routing (`batch-schema.md`, section 5, rule 5) was missed: run the
+     cancel protocol on that cycle and retry the dispatch once; a refusal that
+     names no batch item is a blocker.
   4. Bind the item and dispatch: `item-apply --batch <id> --item <id> --op start
      --plan <plan-id>`. It runs the tooling preflight; on `tooling_changed` the item
      does not start: classify it as systemic and `batch-apply --op block` → BSTEP_03.
@@ -78,7 +82,13 @@ The dispatch loop is explicit: BSTEP_01 → BSTEP_02 repeat until an exit condit
   Classify the outcome:
   1. Cycle COMPLETED, finalization green → `item-apply --op done --result <base
      commit|PR ref>`; item DONE, backlog sync, `ITEM_COMPLETED`.
-  2. Item-scoped failure (`batch-schema.md`, section 5): cycle COMPLETED with a
+  2. Zero-diff replay: the review passed and the integration ref used
+     `nothing_staged` (the base already satisfies the plan) → release the lane
+     (`batch-schema.md`, section 5, rule 5), then
+     `item-apply --op satisfied --commit <plan-base> --result <essence> --plan
+     <plan-id>`; item SATISFIED, `ITEM_SATISFIED`, like `done` for continuation.
+     A replay whose review did not pass routes as an item failure per this list.
+  3. Item-scoped failure (`batch-schema.md`, section 5): cycle COMPLETED with a
      failed finalization by the item's cause, cycle BLOCKED, or RECOVERY_FAILED on
      the item's own state → `item-apply --op blocked --kind item-scoped --result
      <essence> --plan <plan-id>`:
@@ -86,12 +96,12 @@ The dispatch loop is explicit: BSTEP_01 → BSTEP_02 repeat until an exit condit
        (Action required per notifications), → BSTEP_01;
      - `on_item_failure: stop` → item BLOCKED, batch BLOCKED, `BATCH_BLOCKED
        by=stop-policy`, → BSTEP_03.
-  3. Systemic failure → `item-apply --op blocked --kind systemic` (or
+  4. Systemic failure → `item-apply --op blocked --kind systemic` (or
      `batch-apply --op block` for a manual environment stop): batch BLOCKED
      regardless of the policy, `BATCH_BLOCKED` with the cause (Action required).
      The current item keeps its status; the item cycle state is preserved. →
      BSTEP_03.
-  4. The deterministic pair rule is enforced by the command: `--kind item-scoped
+  5. The deterministic pair rule is enforced by the command: `--kind item-scoped
      --plan <plan-id>` runs `systemic-scan`; two pairs refuse `systemic_rule` and
      route the failure to systemic. Other systemic signs (environment, repository,
      tooling) remain an agent judgment; `tooling_changed` is the machine-detected
@@ -115,12 +125,14 @@ The dispatch loop is explicit: BSTEP_01 → BSTEP_02 repeat until an exit condit
   `batch-apply --batch <id> --op resume [--requeue <item>]`; a requeued item returns
   to PENDING with `result: null`, the batch is RUNNING and `BATCH_RESUMED` is
   recorded. A tooling cause additionally needs `batch-apply --op refreeze-tools
-  --reason <text>`. → BSTEP_01.
+  --reason <text>`. Before the resume, every BLOCKED item cycle of the batch that
+  will not keep its BLOCKED item is cancelled (section 5, rule 5); a requeued item's
+  cycle is always cancelled first — the re-run starts a fresh cycle. → BSTEP_01.
 
 ### BSTEP_04 — Batch COMPLETED
 
 - Actor: Orchestrator
-- Entry condition: all items are terminal (DONE or BLOCKED).
+- Entry condition: all items are terminal (DONE, SATISFIED or BLOCKED).
 - Actions: `batch-apply --batch <id> --op complete` (status COMPLETED,
   `BATCH_COMPLETED` with done/blocked totals and the strategy); create `stall.stop`
   for the guard; final notification: per-item results (base commit / PR reference /

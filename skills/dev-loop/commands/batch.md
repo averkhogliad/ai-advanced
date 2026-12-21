@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `dev-loop-command-batch`
-- version: 2
+- version: 3
 - owner: Orchestrator
 - scope: behavior of the batch command `/dev-loop batch` — the outer loop over a queue of changes
 - required: `../references/state-schema.md`, `../references/batch-schema.md`, `../references/state-machine.md`, `../references/git-lifecycle.md`
@@ -39,7 +39,7 @@ Missing/inaccessible → reject with a reason; step 2 is not performed.
 | 3 | Resolve `integration.strategy` from `dev-loop/config.yaml` (`../references/state-schema.md`, section 3a); `noop` → reject with the reason: the batch requires an integrating strategy (`batch-schema.md`, section 7). `snapshot` performs this resolution and refuses `strategy_noop` | Orchestrator | — |
 | 4 | Organizational Readiness Check, same as `/dev-loop exec` step 2 (`exec.md`) | Orchestrator | Failure → report with the list of unresolved items; batch is not created |
 | 5 | Create `.execution/batch.yaml` (status READY) with the queue snapshot and the tooling freeze: `dev-loop-batch.mjs snapshot [--source ...] [--format ...] [--batch-id <id>]`; fix `integration_strategy` and `on_item_failure` in it | Orchestrator | `batch_exists`, `strategy_noop`, `queue_invalid`, `tooling_missing` refuse without creating the file |
-| 6 | Approval request: the full queue — per item: id, title, statement essence, `requires`; plus the failure policy and the integration strategy. Wait for explicit consent | Orchestrator | Refusal → delete `.execution/batch.yaml`, notification. Batch is not created |
+| 6 | Approval request: the full queue — per item: id, title, statement essence, `requires`; plus the failure policy and the integration strategy. The Orchestrator cross-checks each openspec change against `.execution/index.md` (COMPLETED cycles with the same `planning_ref`) and DONE items of `batch-history/`; matches are shown as «already integrated» and the user decides per item: exclude, keep as explicit replay, or run (`batch-schema.md`, section 7, rule 6). Wait for explicit consent | Orchestrator | Refusal → delete `.execution/batch.yaml`, notification. Batch is not created |
 | 7 | Approval received → `dev-loop-batch.mjs batch-apply --batch <id> --op start` (status RUNNING, `BATCH_STARTED`); start `dev-loop-stall.mjs --dir <execution_dir>` as a tracked background process | Orchestrator | Then — Workflow `../workflows/batch-loop.md` |
 
 Per-item Approval is not requested: the batch Approval covers the whole queue
@@ -47,9 +47,11 @@ Per-item Approval is not requested: the batch Approval covers the whole queue
 a PLAN blocker, never an autonomous edit of the queue snapshot.
 
 Item transitions are commands, not text edits: `item-select` for the next item,
-`item-apply --op start|done|blocked` for the transition (including the tooling
-preflight, `ITEM_STARTED`/`ITEM_COMPLETED`/`ITEM_BLOCKED`, the cascade and the
-backlog sync), `continue-check` for the machine auto-continuation invariant. A
+`item-apply --op start|done|satisfied|blocked` for the transition (including the
+tooling preflight, `ITEM_STARTED`/`ITEM_COMPLETED`/`ITEM_SATISFIED`/`ITEM_BLOCKED`,
+the cascade and the backlog sync), `continue-check` for the machine
+auto-continuation invariant. A BLOCKED item cycle is released before the next
+dispatch or resume (`batch-schema.md`, section 5, rule 5). A
 `continue` state is dispatched in the same turn; no user question is asked on that
 route (`batch-schema.md`, section 4). On pause or a terminal transition create
 `<execution_dir>/stall.stop` with `dev-loop-note.mjs stop-file --file stall.stop`;

@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `dev-loop-state-schema`
-- version: 20
+- version: 21
 - owner: Orchestrator
 - scope: storage layout, state.yaml schema, log.md format, write and recovery protocol
 - required: none
@@ -788,14 +788,15 @@ command removes the empty directory first; if the loop-log append then fails it 
 is never removed this way; it routes to the full recovery/cancel path.
 
 Batch lifecycle events (closed list, `batch-schema.md`, section 8): `BATCH_STARTED`,
-`ITEM_STARTED`, `ITEM_COMPLETED`, `ITEM_BLOCKED`, `BATCH_BLOCKED`, `BATCH_PAUSED`,
-`BATCH_RESUMED`, `BATCH_COMPLETED`, `BATCH_CANCELLED`, `BATCH_REFROZEN`. The subject
+`ITEM_STARTED`, `ITEM_COMPLETED`, `ITEM_SATISFIED`, `ITEM_BLOCKED`, `BATCH_BLOCKED`,
+`BATCH_PAUSED`, `BATCH_RESUMED`, `BATCH_COMPLETED`, `BATCH_CANCELLED`, `BATCH_REFROZEN`.
+The subject
 field carries the batch id; ITEM events carry the item id in the detail.
 
 Batch detail grammar: ` | `-separated segments; the leading machine segments are
 `k=<v>` (`item=`, `plan=`, `dependency=`, `requeue=`, `by=`, `sync=`, `result=`,
 `reason=`, `items=`, `strategy=`, `on_item_failure=`, `paused_from=`, `done=`,
-`blocked=`, `changes=`, `paths=`), the tail is free prose. Replay reads only the
+`blocked=`, `satisfied=`, `changes=`, `paths=`), the tail is free prose. Replay reads only the
 machine segments; an event without a recognised prefix is `unchecked` (a warning, not
 a refusal). The batch events are appended through
 `dev-loop-wal.mjs append --journal loop-log --subject <batch-id>`; `BATCH_REFROZEN`

@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `dev-loop-agent-contracts`
-- version: 13
+- version: 14
 - owner: Orchestrator
 - scope: input and output data formats of Dev Loop participants; execution-model vocabulary (section 14)
 - required: none
@@ -509,7 +509,7 @@ only write). Output: exactly one JSON line on exit.
 | Exit | stdout | Meaning | Orchestrator handling |
 |---|---|---|---|
 | 0 | `{"reason": "batch_paused\|batch_terminal\|stopped\|max_lifetime"}` | silent stop | stop is not an anomaly; restart on `batch-apply --op start/resume` |
-| 2 | `{"reason": "batch_stall", "batch": ..., "item": ..., "idle_ms": ...}` | a stall: ITEM_COMPLETED with a non-empty PENDING remainder and no fresh item session | wake-up: `continue-check` → dispatch in the same turn; this is **not** a decision and **not** a user question (`batch-schema.md`, section 4) |
+| 2 | `{"reason": "batch_stall", "batch": ..., "item": ..., "idle_ms": ...}` | a stall: ITEM_COMPLETED or ITEM_SATISFIED with a non-empty PENDING remainder and no fresh item session | wake-up: `continue-check` → dispatch in the same turn; this is **not** a decision and **not** a user question (`batch-schema.md`, section 4) |
 | 3 | `{"reason": "stall_error", "detail": ...}` | operating failure | continue the reactive protocol between calls; fix the condition (paths, threshold) before the next dispatch |
 
 Rules:

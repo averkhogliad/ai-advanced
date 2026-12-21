@@ -727,14 +727,14 @@ items:
     writeState(repo, stateText({ plan: 'p1', last: 1, tasks: [] }));
     writeIndex(repo, [indexLine('p1', 'RUNNING')]);
     const docMap = parseNotificationDoc();
-    check('7. doc: commands/index.md lists 23 events', docMap.size === 23, String(docMap.size));
+    check('7. doc: commands/index.md lists 24 events', docMap.size === 24, String(docMap.size));
     const drift = [];
     for (const [event, action] of docMap) {
       const spec = EVENT_MAP[event];
       const expectedSubject = event.startsWith('BATCH_') || event.startsWith('ITEM_') ? 'batch' : 'plan';
       if (!spec || spec.action !== action || spec.subject !== expectedSubject) drift.push(event);
     }
-    check('7. EVENT_MAP matches commands/index.md 1:1 (23 pairs)',
+    check('7. EVENT_MAP matches commands/index.md 1:1 (24 pairs)',
       drift.length === 0 && EVENT_NAMES.length === docMap.size
       && EVENT_NAMES.every((event) => docMap.has(event)), drift.join(', '));
     let allOk = true;

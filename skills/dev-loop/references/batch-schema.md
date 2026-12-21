@@ -3,7 +3,7 @@
 ## Metadata
 
 - id: `dev-loop-batch-schema`
-- version: 4
+- version: 6
 - owner: Orchestrator
 - scope: the batch layer — backlog format, queue sources and snapshot, batch.yaml schema, batch states and transitions, failure policy, backlog synchronization
 - required: none
@@ -80,10 +80,12 @@ resolution before writing `batch.yaml`.
    `statement = openspec:<change-id>`; the reference is expanded by the cycle's
    Readiness Check through the selected adapter, not by the batch script.
 2. `--source openspec` — the optional openspec adapter: all pending changes via
-   `openspec list --json`, in CLI order. The adapter reads `id` and optional `title`
-   (`title` absent → `id`) and writes the bare `openspec:<change-id>` reference as
-   the statement. A missing CLI, a non-zero exit or non-JSON output is an explicit
-   refusal (`openspec_failed`); openspec is not a dependency of the script.
+   `openspec list --json`, in CLI order. The adapter reads `id` or `name` (the
+   openspec CLI 2.x emits `name`; `id` wins when both are present) and optional
+   `title` (`title` absent → id) and writes the bare `openspec:<change-id>`
+   reference as the statement. A missing CLI, a non-zero exit, non-JSON output or
+   an entry with neither `id` nor `name` is an explicit refusal (`openspec_failed`);
+   openspec is not a dependency of the script.
 3. No `--source` — auto by the resolved planning provider (`state-schema.md`,
    section 3a): `builtin` → all backlog entries in status `queued`, in file order;
    `openspec` → rule 2. No `dev-loop/backlog.yaml`, no `queued` entries, or any other
@@ -135,10 +137,10 @@ items:
   - id: CH-101              # queue id: backlog id, queue-file id, or openspec change id
     title: <short title>
     statement: <statement text or reference>
-    status: PENDING        # PENDING|RUNNING|DONE|BLOCKED
-    requires: []           # item ids that must be DONE before this item starts
+    status: PENDING        # PENDING|RUNNING|DONE|SATISFIED|BLOCKED
+    requires: []           # item ids that must be DONE or SATISFIED before this item starts
     plan_id: null          # set when the item's cycle is created
-    result: null           # terminal note: base commit / PR reference / blocker essence
+    result: null           # terminal note: base commit / PR reference / blocker essence / already-integrated essence
 ```
 
 Rules:
@@ -157,8 +159,10 @@ Rules:
   command reports `tooling_frozen: false`.
 - Item statuses are the batch-level projection of a cycle: `PENDING` — in queue;
   `RUNNING` — the item's cycle is active; `DONE` — cycle COMPLETED and finalization
-  green; `BLOCKED` — the item ended without integration (evidence in the item
-  cycle's `.execution/<plan-id>/log.md`).
+  green; `SATISFIED` — the change is already integrated in the base line: recorded by
+  `item-apply --op satisfied` (`--commit` is machine-verified reachable from HEAD),
+  no new work produced (section 7, rule 6); `BLOCKED` — the item ended without
+  integration (evidence in the item cycle's `.execution/<plan-id>/log.md`).
 - `snapshot`, `item-apply` and `batch-apply` are the only writers. `batch.yaml` is not
   a WAL: the batch history is the event sequence in `loop-log.md` (section 8); the
   consistency idea of the cycle WAL (`state-schema.md`, section 6) applies to the
@@ -180,12 +184,12 @@ States: `READY` (snapshot created, awaiting batch Approval), `RUNNING`, `PAUSED`
 | Transition | Command | Guard |
 |---|---|---|
 | `READY → RUNNING` | `batch-apply --op start` | batch Approval received; `BATCH_STARTED` recorded |
-| `RUNNING → RUNNING` | `item-apply --op start\|done\|blocked` | item states per section 3 |
+| `RUNNING → RUNNING` | `item-apply --op start\|done\|satisfied\|blocked` | item states per section 3 |
 | `RUNNING → PAUSED` | `batch-apply --op pause` | the active item cycle pauses first, then the batch; `paused_from` recorded |
 | `PAUSED → RUNNING` | `batch-apply --op resume` | the paused item cycle resumes, or the queue continues |
 | `RUNNING → BLOCKED` | `batch-apply --op block` (manual) or `item-apply --op blocked` | a systemic failure, or an item failure under `on_item_failure: stop` |
-| `BLOCKED → RUNNING` | `batch-apply --op resume [--requeue <item>]` | the cause is resolved; a BLOCKED item re-runs as PENDING (result cleared) or stays BLOCKED by the user's decision |
-| `RUNNING → COMPLETED` | `batch-apply --op complete` | all items are terminal (DONE or BLOCKED) |
+| `BLOCKED → RUNNING` | `batch-apply --op resume [--requeue <item>]` | the cause is resolved; a BLOCKED item re-runs as PENDING (result cleared) or stays BLOCKED by the user's decision; its BLOCKED item cycle is cancelled first (section 5, rule 1) |
+| `RUNNING → COMPLETED` | `batch-apply --op complete` | all items are terminal (DONE, SATISFIED or BLOCKED) |
 | any → `CANCELLED` | `batch-apply --op cancel` | the active item cycle cancels first, then the batch |
 
 ### Auto-continuation invariant (`continue-check`)
@@ -196,7 +200,7 @@ state). The machine states are:
 
 | state | Condition | reason |
 |---|---|---|
-| `continue` | a PENDING item has every `requires` DONE | `next=<item-id>` |
+| `continue` | a PENDING item has every `requires` DONE or SATISFIED | `next=<item-id>` |
 | `complete` | all items terminal | `all_terminal` (or `batch_terminal` for a cancelled batch) |
 | `blocked_stop` | nothing executable; the remainder is blocked | `no_executable` |
 | `paused` | the batch is PAUSED (or still READY) | `batch_paused` / `batch_ready` |
@@ -211,8 +215,8 @@ the same turn, without a user question. `item-apply --op done|blocked` and
 
 `dev-loop-stall.mjs` is a tracked background process started right after
 `batch-apply --op start`. A stall is: batch RUNNING, a non-empty PENDING remainder,
-the last item event in `loop-log.md` is `ITEM_COMPLETED` (no `ITEM_STARTED` after
-it), silence longer than `batch.stall_timeout_min` (`state-schema.md`, section 3a),
+the last item event in `loop-log.md` is `ITEM_COMPLETED` or `ITEM_SATISFIED` (no
+`ITEM_STARTED` after it), silence longer than `batch.stall_timeout_min` (`state-schema.md`, section 3a),
 and no fresh item-cycle session state. It prints nothing while healthy; on a stall it
 exits 2 with `{reason: "batch_stall", batch, item, idle_ms}`. The wake-up is handled
 as `continue-check` → dispatch, never as a user question. Exit 0 is a silent stop
@@ -258,6 +262,16 @@ Routing (`item-apply --op blocked --kind <item-scoped|systemic>`):
    `systemic-scan` for that plan; `systemic: true` refuses the mutation with
    `systemic_rule` and routes the classification to systemic. The Orchestrator passes
    `--plan` whenever the item has a cycle.
+5. Lane release: a BLOCKED item cycle keeps the dev lane (`state-machine.md`,
+   section 1a) and refuses the next item's cycle start with `dev_lane_busy`. Before
+   the next dispatch — under the `continue` policy, and on
+   `batch-apply --op resume` with or without `--requeue` — the Orchestrator runs the
+   cancel protocol on the BLOCKED item's cycle (`../commands/cancel.md`, steps 1-7
+   only; the batch itself is not cancelled). Evidence stays in
+   `.execution/<plan-id>/` and the item's `result`. A `dev_lane_busy` refusal naming
+   the item cycle during batch dispatch is this step missed, not a new failure:
+   cancel the cycle and retry the dispatch once. A refusal that names no batch item
+   is a real blocker.
 
 No automatic retry of a BLOCKED item inside the same batch: the item ended after its
 own caps. Re-run: `batch-apply --op resume --requeue <item>` (result cleared), a new
@@ -270,12 +284,15 @@ refresh. Only `source: builtin-backlog` has a target; other sources skip it.
 
 1. `item-apply --op start` → the backlog entry gets `status: running`, `plan_id` set.
 2. `item-apply --op done` → `status: done`; `plan_id` kept as the evidence pointer.
-3. `item-apply --op blocked` (item-scoped, policy `continue`) → `status: blocked` for
+3. `item-apply --op satisfied` → `status: done` (the change is already implemented);
+   `plan_id` untouched — the completed prior cycle when the item ran, absent when it
+   never started.
+4. `item-apply --op blocked` (item-scoped, policy `continue`) → `status: blocked` for
    the item and every cascaded item.
-4. The sync is a targeted edit of exactly `status` and `plan_id`; a changed value
+5. The sync is a targeted edit of exactly `status` and `plan_id`; a changed value
    loses its own comment, neighbouring entries and untouched fields stay verbatim.
    A full-file rewrite is prohibited and has no command.
-5. Divergence: the backlog entry is gone or its text changed when the sync runs — the
+6. Divergence: the backlog entry is gone or its text changed when the sync runs — the
    batch does not stop. `batch.yaml` wins; the edit is still applied when possible;
    the divergence is recorded in the item's `result` (` | backlog-divergence` for a
    changed text, `backlog-missing` for an absent entry) and in the event detail
@@ -315,6 +332,19 @@ A material change to an item's statement mid-batch is a PLAN blocker routed per 
 cycle rules; the queue snapshot is never rewritten autonomously. The batch is
 rejected at start when `integration.strategy` is `noop` (section 3): sequential
 integration assumes each next item starts from a base containing the previous one.
+6. Already integrated in the base: when a queue item's change is factually already
+   implemented and integrated (a COMPLETED cycle with the same `planning_ref` in
+   `.execution/index.md`, or a DONE item of an archived batch), the Orchestrator
+   shows the fact in the batch Approval (step 6 of `../commands/batch.md`) and the
+   user decides — exclude the item, or keep it. A kept item never runs as a work
+   cycle when the fact is known before dispatch: it is recorded through
+   `item-apply --op satisfied --commit <sha> --result <text>` (PENDING route; no
+   cycle is created, `plan_id` stays null; the result names the completed cycle and
+   the integrated commit). When the replay cycle has already run — the review passed,
+   `integration-merge` refused `nothing_staged` at zero diff — the Orchestrator first
+   releases the lane (section 5, rule 5), then records `satisfied` with the cycle's
+   `plan_id` named in the result. A replay whose review did not pass routes like any
+   other item failure (section 5).
 
 ## 8. loop-log.md batch events
 
@@ -324,8 +354,8 @@ Batch lifecycle events go to `loop-log.md` (`state-schema.md`, section 8a) throu
 carry the item id in the detail.
 
 Events (closed list): `BATCH_STARTED`, `ITEM_STARTED`, `ITEM_COMPLETED`,
-`ITEM_BLOCKED`, `BATCH_BLOCKED`, `BATCH_PAUSED`, `BATCH_RESUMED`, `BATCH_COMPLETED`,
-`BATCH_CANCELLED`, `BATCH_REFROZEN`.
+`ITEM_SATISFIED`, `ITEM_BLOCKED`, `BATCH_BLOCKED`, `BATCH_PAUSED`, `BATCH_RESUMED`,
+`BATCH_COMPLETED`, `BATCH_CANCELLED`, `BATCH_REFROZEN`.
 
 Detail grammar: ` | `-separated segments; the leading machine segments are
 `k=<v>` (`item=`, `plan=`, `dependency=`, `requeue=`, `by=`, `sync=`, `result=`,
@@ -334,6 +364,7 @@ Detail grammar: ` | `-separated segments; the leading machine segments are
 machine segments; an event without a recognised prefix is `unchecked` (a warning, not
 a refusal). `BATCH_REFROZEN` is the deliberate extension of the closed event list
 for the tooling refreeze: its detail carries the reason and the discrepancy paths.
+`BATCH_COMPLETED` carries `done=`, `blocked=` and, when non-zero, `satisfied=`.
 
 
 ## 9. Archive
