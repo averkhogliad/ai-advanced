@@ -19,9 +19,22 @@ backend/frontend/ai specializations.
 skills (workflows, the Dev Loop). It owns all concrete bindings: activity →
 (role, domain), the competence vocabulary, and the specialization precondition.
 
-For opencode global, the rule is delivered with the deployed skill copy
-(`~/.agents/skills/agent-role/role-routing.md`) and loaded through the `instructions`
-config entry pointing at that path.
+For the session instruction delivery, `role-routing.md` is delivered with the
+installed skill copy per harness and scope (the scope — project or global — is an
+install-time choice of the consumer; the canonical consumer flow is the repository
+root `README.md`):
+
+- opencode: the `instructions` config entry points at the installed copy —
+  `~/.agents/skills/agent-role/role-routing.md` (global install) or the project-local
+  path (`.agents/skills/agent-role/role-routing.md`).
+- Claude Code, Codex and other harnesses: the same pattern — an instruction surface
+  the harness loads every session, pointing at the installed copy; the exact
+  mechanism is per harness (Claude Code memory/instructions, Codex `AGENTS.md`) —
+  verify the specific name against the harness docs before relying on it.
+
+Without the delivery the Skill still loads (activation by description, indices), but
+the session rule — competence vocabulary and the specialization precondition — does
+not reach sessions, including subagent sessions of process skills.
 
 ## Decoupling
 

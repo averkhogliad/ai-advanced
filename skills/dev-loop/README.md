@@ -26,7 +26,7 @@ and enforces the specialization precondition in every session.
 | `roles/` | Loop process role contracts: Orchestrator, Planner, Coder, Reviewer, Integration Agent, Gate QA |
 | `references/` | Canonical sources: state schema (WAL), state machine, agent contracts, git lifecycle, batch schema (backlog, queue, batch state), config defaults |
 | `scripts/` | Node process tooling: `watchdog.mjs` — cycle liveness ticker (+ `watchdog.smoke.mjs`); started by Orchestrator as a tracked background process (`state-schema.md`, section 4a; capability requirements — `references/agent-contracts.md`, section 14). `utc-now.mjs` — canonical UTC stamp for the Timestamp protocol: prints one `YYYY-MM-DDTHH:mm:ssZ` line (`state-schema.md`, section 4). `dev-loop-fs.mjs` — guard script for worktrees, branches, the cycle structure and the staged reset; the agent calls it with identifiers only (`git-lifecycle.md`, section 2a) |
-| `harnesses/` | Command registration stubs per harness (`opencode/`, `claude/`); install and uninstall — `harnesses/README.md`; config example — `harnesses/config.example.yaml`. Execution-model adaptation (child sessions, completion delivery, wait primitives) is defined by capability requirements (`references/agent-contracts.md`, section 14); per-harness execution adapters are planned, not implemented |
+| `harnesses/` | Command registration stubs per harness (`opencode/`, `claude/`); install and uninstall — `harnesses/README.md`; config example — `references/config.example.yaml`. Execution-model adaptation (child sessions, completion delivery, wait primitives) is defined by capability requirements (`references/agent-contracts.md`, section 14); per-harness execution adapters are planned, not implemented |
 
 ## Project configuration
 
@@ -40,7 +40,7 @@ defaults reproduce the built-in formats). The builtin backlog for the batch auto
 source: `dev-loop/backlog.yaml` (`references/batch-schema.md`, section 1).
 Canonical format: `references/state-schema.md`, section 3a; canonical defaults:
 `references/config.defaults.yaml`; copyable example:
-`harnesses/config.example.yaml`; provider resolution: `providers/index.md`, rule 3.
+`references/config.example.yaml`; provider resolution: `providers/index.md`, rule 3.
 The file is absent, or a key is absent → the default of that key recorded in
 `references/config.defaults.yaml`.
 The Skill directory carries portable process instructions; `dev-loop/config.yaml`
@@ -48,7 +48,12 @@ carries the settings of one project — the two do not mix.
 
 ## Install commands
 
-Install and uninstall of the command stubs per harness: `harnesses/README.md`.
+Distribution and update — via the `skills` CLI from the repository carrying this
+Skill; the canonical consumer flow (both scopes, update, CI restore) is the
+repository root `README.md`. Install and uninstall of the command registration
+stubs per harness: `harnesses/README.md` — the CLI installs the Skill but creates no
+records in harness command registries, so the stub copy is the registration step.
 Command semantics stay canonical in the command files under `commands/`; the
 invocation contract (bare command names work without registry stubs) is
-`SKILL.md`, section 2.1.
+`SKILL.md`, section 2.1. Update the Skill between cycles, never inside an active
+one: the `RUNNING`-state and the loaded instructions must match versions.

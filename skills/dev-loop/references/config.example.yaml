@@ -1,12 +1,14 @@
 # Dev Loop project configuration — EXAMPLE.
 # Location in the consuming project: <repo-root>/dev-loop/config.yaml.
-# Canonical format: skills/dev-loop/references/state-schema.md, section 3a.
-# Canonical defaults: skills/dev-loop/references/config.defaults.yaml.
-# Registry and provider resolution rules: skills/dev-loop/providers/index.md, rule 3.
+# Paths below are relative to the Skill directory ({{SKILL_DIR}}): the installed
+# copy sits in .agents/skills/dev-loop (project) or ~/.agents/skills/dev-loop (global).
+# Canonical format: references/state-schema.md, section 3a.
+# Canonical defaults: references/config.defaults.yaml.
+# Registry and provider resolution rules: providers/index.md, rule 3.
 # Absence of the file or a key = the default recorded in references/config.defaults.yaml.
 
 planning:
-  provider: builtin        # builtin | openspec; registry: skills/dev-loop/providers/index.md
+  provider: builtin        # builtin | openspec; registry: providers/index.md
 
 integration:
   strategy: squash         # squash | merge-no-ff | pr | noop; default squash
@@ -17,7 +19,7 @@ integration:
 
 git:
   # worktrees_root: null                # default: base <temp>/dev-loop; the cycle root is <base>/<plan-id> (state-schema.md, section 3a)
-  # worktrees_root: D:/dev-loop-tools   # override: absolute path used as the base; the base is never deleted by the Loop
+  # worktrees_root: <absolute-path>     # override: an absolute path used as the base; the base is never deleted by the Loop
   branches:
     working: "exec/{{plan-id}}"
     task: "exec/{{task-id}}-r{{iteration}}"
