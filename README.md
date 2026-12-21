@@ -61,7 +61,12 @@ state and the loaded instructions must match versions.
 
 ## Support matrix
 
-Tested: OpenCode, Claude Code, Codex (smoke matrix: skill activation × scripts run).
+Verified so far: installation from GitHub (`npx skills add averkhogliad/ai-advanced`)
+in the project scope — both Skills, tag (`v0.1.0`) and HEAD pins, `skills-lock.json` v2
+with reproducible `computedHash` (`docs/plans/skill-distribution.md`, section 4.3).
+The activation smoke matrix (skill activation × scripts run) for OpenCode, Claude Code
+and Codex is pending the owner checks (`docs/plans/skill-distribution.md`, section 13,
+П.4); OpenCode and Claude Code are the project's own runtimes.
 Expected to work: the rest per the Agent Skills specification (supported agents and
 skill directories — `docs/agents.md` of the `skills` CLI); the Skills' portable core
 does not rely on `context: fork` or hooks.
