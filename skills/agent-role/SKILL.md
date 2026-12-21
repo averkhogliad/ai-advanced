@@ -6,7 +6,7 @@ description: >
   behavior. Resolves a (role, domain) pair and loads the matching specialization
   from specializations/index.md for senior-developer, qa-engineer, and consultant.
 license: MIT
-compatibility: opencode
+compatibility: harness-agnostic (role-routing.md delivery into harness instructions is per-harness, see README.md)
 metadata:
   layer: global
 ---
