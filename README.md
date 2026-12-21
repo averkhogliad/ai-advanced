@@ -27,16 +27,6 @@ Or both in the project (team reproducibility; `skills-lock.json` is committed):
 npx skills add averkhogliad/ai-advanced --skill agent-role --skill dev-loop -a opencode -a claude-code -y
 ```
 
-Same Skill set from the Sourcecraft mirror (public; any-git-URL source):
-
-```
-npx skills add https://sourcecraft.io/<sourcecraft-org>/ai-advanced.git --skill agent-role --skill dev-loop -g -y
-```
-
-The `skills` CLI pins the lock commit on hosts that support fetching by SHA
-(GitHub, GitLab); on other hosts pin the tag explicitly when adding
-(`@v0.1.0`) instead of relying on the lock commit.
-
 The scope (global vs project) is an install-time choice (`-g` or the default project
 scope); no harnesses are prescribed — the CLI detects installed harnesses and offers
 the interactive target choice, `-a <agents>` is for CI and non-interactive runs.
