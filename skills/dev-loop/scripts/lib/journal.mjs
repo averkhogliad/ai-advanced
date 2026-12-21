@@ -1,7 +1,6 @@
 /**
  * journal.mjs — parse/format/validate for the two Dev Loop journals.
  *
- * Contract: docs/plans/dev-loop-scripts-stage-0.md, section 3.3.
  * Formats: references/state-schema.md section 4 (log.md, 5 fields) and
  * section 8a (loop-log.md, 4 fields); events: state-schema.md section 4 and
  * batch-schema.md section 8.

@@ -1,9 +1,7 @@
 /**
  * errors.mjs — error contract of the Dev Loop library layer.
  *
- * Contract: docs/plans/dev-loop-scripts-stage-0.md, section 3.1.
- * Exit-code mapping follows the plan decision D3: 0 ok, 2 refusal/guard,
- * 3 failure, 4 malformed input. This hierarchy is for the lib modules of
+ * Exit-code mapping: 0 ok, 2 refusal/guard, 3 failure, 4 malformed input. This hierarchy is for the lib modules of
  * stages 1-7; the existing `Refused` interface of dev-loop-fs.mjs stays as is.
  */
 

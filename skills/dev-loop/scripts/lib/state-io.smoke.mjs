@@ -2,10 +2,8 @@
 /**
  * Smoke test for scripts/lib/state-io.mjs.
  *
- * Contract: docs/plans/dev-loop-scripts-stage-0.md, section 7.1 (and the
- * arg-surface cases of section 7.3). Fixtures are synthetic per the accepted
- * decision 2; the schemas are state-schema.md section 3, batch-schema.md
- * section 3 and agent-contracts.md section 11.
+ * Fixtures are synthetic; the schemas are state-schema.md section 3,
+ * batch-schema.md section 3 and agent-contracts.md section 11.
  *
  * Run: node scripts/lib/state-io.smoke.mjs
  */
@@ -630,7 +628,7 @@ check('bom: the document parses', getPath(bomDoc, 'plan_id') === 'p6');
 check('bom: write has no BOM and the body is byte-identical',
   serializeDoc(bomDoc) === BOM_STATE.slice(1) && !serializeDoc(bomDoc).startsWith('\uFEFF'));
 
-// --- arg surface (section 7.3) -------------------------------------------------
+// --- arg surface -------------------------------------------------
 
 malformedWith('args: parseDoc requires a string', () => parseDoc(42, KIND.STATE), 'bad_text');
 malformedWith('args: unknown document kind', () => readData('nope', ''), 'unknown_kind');

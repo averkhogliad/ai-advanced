@@ -1,8 +1,7 @@
 /**
  * yaml-subset.mjs — raw-line scanner of the Dev Loop YAML subset.
  *
- * Internal helper of state-io.mjs; the public contract is
- * docs/plans/dev-loop-scripts-stage-0.md, sections 3.2 and 5. This module owns
+ * Internal helper of state-io.mjs. This module owns
  * verbatim RawLines, scalar parsing and the recursive map/list scanner. It knows
  * nothing about state/batch/micro descriptors; the caller passes the allowed
  * top-level key set.

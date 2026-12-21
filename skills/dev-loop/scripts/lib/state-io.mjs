@@ -1,7 +1,6 @@
 /**
  * state-io.mjs — tolerant parser/writer for the Dev Loop YAML subset.
  *
- * Contract: docs/plans/dev-loop-scripts-stage-0.md, sections 3.2, 4 and 5.
  * Schemas read here: references/state-schema.md section 3, references/batch-schema.md
  * section 3, references/agent-contracts.md section 11 (micro-state).
  *

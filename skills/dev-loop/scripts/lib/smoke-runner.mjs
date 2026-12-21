@@ -1,9 +1,10 @@
 /**
  * smoke-runner.mjs — shared smoke-test runner for the Dev Loop scripts.
  *
- * Contract: docs/plans/dev-loop-scripts-stage-0.md, section 2 and section 7.3.
- * It folds the common patterns of dev-loop-fs.smoke.mjs and watchdog.smoke.mjs
- * into one module. Existing smoke tests are not rewritten to use it.
+ * Self-test: the `runner:` checks in `lib/journal.smoke.mjs`. It folds the common
+ * patterns of dev-loop-fs.smoke.mjs and watchdog.smoke.mjs into one module.
+ * Imported by every smoke suite except `dev-loop-fs.smoke.mjs` and
+ * `watchdog.smoke.mjs`.
  *
  * Exports:
  *   check(name, cond, detail) — count and report one assertion;

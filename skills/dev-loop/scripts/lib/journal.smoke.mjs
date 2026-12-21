@@ -2,8 +2,7 @@
 /**
  * Smoke test for scripts/lib/journal.mjs.
  *
- * Contract: docs/plans/dev-loop-scripts-stage-0.md, sections 7.2 and 7.3.
- * Also carries the shared runner self-test (section 7.3): both real smokes are
+ * Also carries the shared runner self-test: both real smokes are
  * spawned in a subprocess, and a deliberately failing fixture proves exit 1.
  *
  * Run: node scripts/lib/journal.smoke.mjs
@@ -304,7 +303,7 @@ tmpFixture('dev-loop-journal-smoke-', (dir) => {
   malformedWith('append: a non-string line is refused', () => appendLine(fresh, 42), 'bad_line');
 });
 
-// --- shared runner self-test (section 7.3) ------------------------------------
+// --- shared runner self-test ------------------------------------
 
 let fixtureDir = null;
 tmpFixture('dev-loop-runner-', (dir) => {
