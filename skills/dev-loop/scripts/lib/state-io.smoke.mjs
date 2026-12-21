@@ -16,7 +16,7 @@ import {
 import {
   KIND, parseDoc, readData, getPath, editDoc, serializeDoc,
 } from './state-io.mjs';
-import { check, finish, refusal } from './smoke-harness.mjs';
+import { check, finish, refusal } from './smoke-runner.mjs';
 
 function errorOf(fn) {
   return refusal(fn);

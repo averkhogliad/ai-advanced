@@ -15,7 +15,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
   check, finish, tmpFixture, cli,
-} from './lib/smoke-harness.mjs';
+} from './lib/smoke-runner.mjs';
 
 const script = path.join(path.dirname(fileURLToPath(import.meta.url)), 'dev-loop-wal.mjs');
 const TS_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;

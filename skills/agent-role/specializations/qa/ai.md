@@ -5,7 +5,7 @@ Specialization for the `qa-engineer` role, domain ai.
 ## Scope
 
 Design and assessment of checks for AI features: LLM integration contracts, prompt
-behavior, structured-output validation, RAG retrieval, agent tool use, eval harness
+behavior, structured-output validation, RAG retrieval, agent tool use, eval runner
 and golden sets.
 
 ## Hard rules

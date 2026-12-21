@@ -15,7 +15,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   check, finish, tmpFixture, refusal,
-} from './smoke-harness.mjs';
+} from './smoke-runner.mjs';
 import {
   KIND, parseDoc, readData, editDoc, serializeDoc,
 } from './state-io.mjs';

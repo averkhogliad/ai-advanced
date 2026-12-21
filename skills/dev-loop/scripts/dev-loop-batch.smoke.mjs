@@ -16,7 +16,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
   check, cli, finish, tmpFixture,
-} from './lib/smoke-harness.mjs';
+} from './lib/smoke-runner.mjs';
 import { KIND, readData } from './lib/state-io.mjs';
 import { computeManifest, readToolingFreeze } from './lib/batch-io.mjs';
 import { TS_CANONICAL_RE } from './lib/journal.mjs';
@@ -280,14 +280,14 @@ tmpFixture('dev-loop-batch-smoke-queue-', (root) => {
   write(configPath(openspecRepo), 'planning:\n  provider: openspec\n');
   const openspecPath = fakeOpenspec(root, 'echo [{"id":"ch-1","title":"One"},{"id":"ch-2"}]');
   const openspec = run(openspecRepo, ['queue-resolve'], CLI, { env: withPath(openspecPath) });
-  check('4. auto openspec: the adapter returns title/id and the reference statement',
+  check('4. auto openspec: the source returns title/id and the reference statement',
     ok(openspec) && openspec.json.provider === 'openspec'
     && openspec.json.queue[0].title === 'One'
     && openspec.json.queue[1].title === 'ch-2'
     && openspec.json.queue[0].statement === 'openspec:ch-1');
   const namePath = fakeOpenspec(root, 'echo [{"name":"ch-1","title":"One"},{"name":"ch-2"}]');
   const byName = run(openspecRepo, ['queue-resolve'], CLI, { env: withPath(namePath) });
-  check('4. openspec adapter accepts change.name (CLI 2.x)',
+  check('4. openspec source accepts change.name (CLI 2.x)',
     ok(byName) && byName.json.provider === 'openspec'
     && byName.json.queue.length === 2
     && byName.json.queue[0].id === 'ch-1'
@@ -297,7 +297,7 @@ tmpFixture('dev-loop-batch-smoke-queue-', (root) => {
     && byName.json.queue[0].statement === 'openspec:ch-1');
   const bothPath = fakeOpenspec(root, 'echo [{"id":"id-1","name":"name-1","title":"Both"}]');
   const byBoth = run(openspecRepo, ['queue-resolve'], CLI, { env: withPath(bothPath) });
-  check('4. openspec adapter prefers id over name when both are present',
+  check('4. openspec source prefers id over name when both are present',
     ok(byBoth) && byBoth.json.queue[0].id === 'id-1');
   const namelessPath = fakeOpenspec(root, 'echo [{"title":"NoId"}]');
   const nameless = run(openspecRepo, ['queue-resolve'], CLI, { env: withPath(namelessPath) });

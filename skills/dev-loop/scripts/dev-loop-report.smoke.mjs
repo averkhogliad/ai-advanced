@@ -16,7 +16,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
   check, finish, tmpFixture, cli,
-} from './lib/smoke-harness.mjs';
+} from './lib/smoke-runner.mjs';
 import { ITEM_RE, EVENT_MAP, EVENT_NAMES } from './lib/render.mjs';
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));

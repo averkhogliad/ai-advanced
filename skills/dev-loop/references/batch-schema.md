@@ -78,9 +78,9 @@ resolution before writing `batch.yaml`.
    `statement`, optional `requires`); its `status` has no backlog semantics and is
    ignored. A selection entry gets `title = id`, `requires: []` and
    `statement = openspec:<change-id>`; the reference is expanded by the cycle's
-   Readiness Check through the selected adapter, not by the batch script.
-2. `--source openspec` — the optional openspec adapter: all pending changes via
-   `openspec list --json`, in CLI order. The adapter reads `id` or `name` (the
+   Readiness Check through the selected source, not by the batch script.
+2. `--source openspec` — the optional openspec source: all pending changes via
+   `openspec list --json`, in CLI order. The source reads `id` or `name` (the
    openspec CLI 2.x emits `name`; `id` wins when both are present) and optional
    `title` (`title` absent → id) and writes the bare `openspec:<change-id>`
    reference as the statement. A missing CLI, a non-zero exit, non-JSON output or
@@ -170,7 +170,7 @@ Rules:
   replay; a discrepancy is `batch_divergent`, resolved from the events, an
   unresolvable one is RECOVERY_FAILED with a user decision.
 - `source` is `builtin-backlog`, `file:<path>` (queue file) or `openspec[:<path>]`
-  (adapter, or a selection file). Only the builtin backlog has a synchronization
+  (source, or a selection file). Only the builtin backlog has a synchronization
   target (section 6).
 - A completed (or cancelled) batch: `dev-loop-batch.mjs archive --batch <id>` moves
   the file to `.execution/batch-history/<batch-id>.yaml` and verifies the bytes;

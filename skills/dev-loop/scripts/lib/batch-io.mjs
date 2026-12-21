@@ -452,7 +452,7 @@ function openspecQueue(repo) {
 
 /**
  * Resolve the queue from exactly one source: a file (`--source`), the openspec
- * adapter (`--source openspec`), or the configured provider (auto).
+ * source (`--source openspec`), or the configured provider (auto).
  * Returns `{source, provider, queue, issues}`; source-level refusals throw.
  */
 export function resolveQueue({ repo, source, format } = {}) {

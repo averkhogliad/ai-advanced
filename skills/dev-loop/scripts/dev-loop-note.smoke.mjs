@@ -16,7 +16,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
   check, refusal, finish, tmpFixture, cli,
-} from './lib/smoke-harness.mjs';
+} from './lib/smoke-runner.mjs';
 import { TS_CANONICAL_RE, formatProgressLine, parseProgressLine } from './lib/journal.mjs';
 import { readData, KIND } from './lib/state-io.mjs';
 

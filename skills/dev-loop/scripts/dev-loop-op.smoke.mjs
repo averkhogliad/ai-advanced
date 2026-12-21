@@ -15,7 +15,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
   check, finish, tmpFixture, cli,
-} from './lib/smoke-harness.mjs';
+} from './lib/smoke-runner.mjs';
 import { exitCodeOf, KINDS } from './lib/errors.mjs';
 import {
   TASK_ROWS, LOOP_ROWS, TASK_STATUSES, LOOP_STATUSES, forbiddenPair,

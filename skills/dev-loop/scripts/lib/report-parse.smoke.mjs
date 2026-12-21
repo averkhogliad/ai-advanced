@@ -8,7 +8,7 @@
  * Run: node scripts/lib/report-parse.smoke.mjs
  */
 
-import { check, finish } from './smoke-harness.mjs';
+import { check, finish } from './smoke-runner.mjs';
 import {
   BLOCKER_CATEGORIES, REPORT_ROLES, validateReport,
 } from './report-parse.mjs';

@@ -1,5 +1,5 @@
 /**
- * smoke-harness.mjs — shared smoke-test harness for the Dev Loop scripts.
+ * smoke-runner.mjs — shared smoke-test runner for the Dev Loop scripts.
  *
  * Contract: docs/plans/dev-loop-scripts-stage-0.md, section 2 and section 7.3.
  * It folds the common patterns of dev-loop-fs.smoke.mjs and watchdog.smoke.mjs

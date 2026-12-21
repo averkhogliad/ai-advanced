@@ -3,7 +3,7 @@
  * Smoke test for scripts/lib/journal.mjs.
  *
  * Contract: docs/plans/dev-loop-scripts-stage-0.md, sections 7.2 and 7.3.
- * Also carries the shared harness self-test (section 7.3): both real smokes are
+ * Also carries the shared runner self-test (section 7.3): both real smokes are
  * spawned in a subprocess, and a deliberately failing fixture proves exit 1.
  *
  * Run: node scripts/lib/journal.smoke.mjs
@@ -23,7 +23,7 @@ import {
 } from './journal.mjs';
 import {
   check, finish, refusal, tmpFixture, cli, total,
-} from './smoke-harness.mjs';
+} from './smoke-runner.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -304,20 +304,20 @@ tmpFixture('dev-loop-journal-smoke-', (dir) => {
   malformedWith('append: a non-string line is refused', () => appendLine(fresh, 42), 'bad_line');
 });
 
-// --- shared harness self-test (section 7.3) ------------------------------------
+// --- shared runner self-test (section 7.3) ------------------------------------
 
 let fixtureDir = null;
-tmpFixture('dev-loop-harness-', (dir) => {
+tmpFixture('dev-loop-runner-', (dir) => {
   fixtureDir = dir;
-  check('harness: tmpFixture creates a directory', fs.statSync(dir).isDirectory());
+  check('runner: tmpFixture creates a directory', fs.statSync(dir).isDirectory());
 });
-check('harness: tmpFixture removes its directory in finally', !fs.existsSync(fixtureDir));
+check('runner: tmpFixture removes its directory in finally', !fs.existsSync(fixtureDir));
 
-check('harness: refusal returns the thrown error',
+check('runner: refusal returns the thrown error',
   refusal(() => { throw new Error('expected'); }) instanceof Error);
-check('harness: refusal returns null on success', refusal(() => {}) === null);
+check('runner: refusal returns null on success', refusal(() => {}) === null);
 
-tmpFixture('dev-loop-harness-cli-', (dir) => {
+tmpFixture('dev-loop-runner-cli-', (dir) => {
   const script = path.join(dir, 'entry.mjs');
   fs.writeFileSync(script, [
     "console.log('noise before the JSON line');",
@@ -325,33 +325,33 @@ tmpFixture('dev-loop-harness-cli-', (dir) => {
     'process.exit(0);',
   ].join('\n'));
   const res = cli([], script);
-  check('harness: cli parses the last JSON line', res.code === 0 && res.json?.ok === true
+  check('runner: cli parses the last JSON line', res.code === 0 && res.json?.ok === true
     && res.json?.command === 'fixture');
 
-  const harnessUrl = pathToFileURL(path.join(here, 'smoke-harness.mjs')).href;
+  const runnerUrl = pathToFileURL(path.join(here, 'smoke-runner.mjs')).href;
   const failing = path.join(dir, 'failing-smoke.mjs');
   fs.writeFileSync(failing, [
-    `import { check, finish } from ${JSON.stringify(harnessUrl)};`,
+    `import { check, finish } from ${JSON.stringify(runnerUrl)};`,
     "check('pass', true);",
     "check('fail', false);",
     'finish();',
   ].join('\n'));
   const failed = cli([], failing);
-  check('harness: a failing smoke exits 1',
+  check('runner: a failing smoke exits 1',
     failed.code === 1 && failed.stdout.includes('1 passed / 1 failed'), failed.stderr.trim());
 });
 
 const stateSmoke = path.join(here, 'state-io.smoke.mjs');
 const stateRes = cli([], stateSmoke, { env: { ...process.env, DEV_LOOP_SMOKE_CHILD: '1' } });
-check('harness: state-io.smoke exits 0', stateRes.code === 0, stateRes.stderr.trim());
+check('runner: state-io.smoke exits 0', stateRes.code === 0, stateRes.stderr.trim());
 
 if (!process.env.DEV_LOOP_SMOKE_CHILD) {
   const selfRes = cli([], fileURLToPath(import.meta.url), {
     env: { ...process.env, DEV_LOOP_SMOKE_CHILD: '1' },
   });
-  check('harness: journal.smoke itself exits 0', selfRes.code === 0, selfRes.stderr.trim());
+  check('runner: journal.smoke itself exits 0', selfRes.code === 0, selfRes.stderr.trim());
 }
 
-check('harness: counters accumulated assertions', total.passed > 0 && total.failed === 0);
+check('runner: counters accumulated assertions', total.passed > 0 && total.failed === 0);
 
 finish();

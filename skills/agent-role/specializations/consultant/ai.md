@@ -10,7 +10,7 @@ AI/LLM engineering consultation:
 - Agents: architectures (orchestrator-worker, plan-execute, debate), tool use,
   state, memory, multi-agent systems; production: tool permissions, error handling,
   observability, security.
-- Harness and eval: metrics, prompt regressions, LLM-as-judge, offline and online
+- Eval infrastructure: metrics, prompt regressions, LLM-as-judge, offline and online
   evaluation.
 - Prompt engineering: prompt structure, few-shot, structured output, debugging.
 - Adoption practice: cost, latency, caching, batch inference, integration into

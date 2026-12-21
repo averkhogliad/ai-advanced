@@ -5,7 +5,7 @@ Specialization for the `senior-developer` role, domain ai.
 ## Scope
 
 Implementation of AI/LLM features: LLM provider integration, prompts and structured
-output, RAG pipelines, agent tool use, eval-harness wiring, token/cost/latency control.
+output, RAG pipelines, agent tool use, eval-runner wiring, token/cost/latency control.
 
 ## Method
 
@@ -30,7 +30,7 @@ output, RAG pipelines, agent tool use, eval-harness wiring, token/cost/latency c
   not escalate the ladder on its own; escalation is a recorded decision
   (consultant/architect) justified by measured eval failure.
 - Eval wiring: every prompt/model change is runnable against the project golden set
-  via the eval harness; an eval run is part of verification like tests.
+  via the eval runner; an eval run is part of verification like tests.
 - Security: untrusted input never concatenated into system or tool prompts; tool
   allowlists and permission checks at the execution point; secrets and PII not sent
   in prompts and not written to logs.
