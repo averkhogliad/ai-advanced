@@ -4,8 +4,9 @@ Agent-skills repository: the `agent-role` and `dev-loop` Agent Skills — role r
 and the managed execution loop for AI coding agents. Distributed as a git repository
 and installed with the [`skills` CLI](https://github.com/vercel-labs/skills)
 (`npx skills`). No npm registry, no skill catalog — the repository itself is the
-distribution channel. Skills are versioned by git tags; `skills-lock.json` in the
-consuming project pins the exact commit.
+distribution channel. Skills are versioned by per-skill git tags (see
+[Versioning](#versioning)); `skills-lock.json` in the consuming project pins the
+exact commit.
 
 ## Requirements
 
@@ -50,6 +51,30 @@ default. Pin the CLI version for a reproducible pipeline (`npx skills@<version>`
 dev-loop: update between cycles only, never inside an active one — the `RUNNING`
 state and the loaded instructions must match versions.
 
+## Versioning
+
+Each Skill has its own release line and its own tags — `<skill>/v<semver>`:
+
+- `agent-role` is frozen: `agent-role/v0.2.0` is the current and final tag unless the
+  Skill itself changes.
+- `dev-loop` is under active development: releases are tagged as they happen
+  (`dev-loop/v0.15.0`). While `0.x`, a minor release may contain breaking changes.
+- New Skills get their own prefix; work-in-progress Skills use
+  `metadata: internal: true` in `SKILL.md` frontmatter and are hidden from default
+  discovery until released.
+
+Pin a Skill to a release:
+
+```
+npx skills add averkhogliad/ai-advanced@agent-role/v0.2.0 --skill agent-role
+npx skills add averkhogliad/ai-advanced@dev-loop/v0.15.0 --skill dev-loop
+```
+
+Without a pin the CLI installs the current HEAD of the default branch. Reproducibility
+comes from `skills-lock.json`: it records the `ref`, the resolved `commit` and the
+`computedHash`; `skills install` restores that commit even if the tag has moved or was
+removed.
+
 ## Prerequisites
 
 - Automatic role routing is optional and ships with the `agent-role` Skill:
@@ -62,7 +87,7 @@ state and the loaded instructions must match versions.
 ## Support matrix
 
 Verified so far: installation from GitHub (`npx skills add averkhogliad/ai-advanced`)
-in the project scope — both Skills, tag (`v0.1.0`) and HEAD pins, `skills-lock.json` v2
+in the project scope — both Skills, tag and HEAD pins, `skills-lock.json` v2
 with reproducible `computedHash` (`docs/plans/skill-distribution.md`, section 4.3).
 The activation smoke matrix (skill activation × scripts run) for OpenCode, Claude Code
 and Codex is pending the owner checks (`docs/plans/skill-distribution.md`, section 13,

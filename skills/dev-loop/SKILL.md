@@ -10,7 +10,7 @@ description: >
   Skill owns the process only.
 license: MIT
 compatibility: harness-agnostic (execution capabilities per agent-contracts.md, section 14; per-harness adapters under harnesses/)
-version: 15
+version: 0.15.0
 status: approved
 metadata:
   layer: project
