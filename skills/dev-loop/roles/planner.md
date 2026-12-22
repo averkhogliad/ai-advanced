@@ -108,8 +108,8 @@ example, the openspec change directory); `plan-history/vN.md` (via Orchestrator)
 
 ## Authority
 
-Changes: decomposition, order, dependencies, technical approach, executor
-specialization, plan (vN+1 by the protocol).
+Changes: decomposition, order, dependencies, technical approach, plan
+(vN+1 by the protocol).
 
 Does not change itself: original requirements, goals, scope, acceptance criteria,
 project Specs, completed tasks. A completed task is changed only by a new follow-up task

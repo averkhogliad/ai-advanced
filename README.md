@@ -52,12 +52,12 @@ state and the loaded instructions must match versions.
 
 ## Prerequisites
 
-- The session routing rule of `agent-role` (`role-routing.md`) must reach every
-  session through the harness instructions mechanism — per-harness delivery is
-  described in `skills/agent-role/README.md`.
-- The methodology rules layer (`rules/` in this repository: confirmation protocol,
-  documentation governance and others) is distributed manually, outside the
-  installed Skills.
+- Automatic role routing is optional and ships with the `agent-role` Skill:
+  `skills/agent-role/role-routing.md` is a stable trigger delivery that points
+  every request at the Skill's own routing; add its path to the harness
+  instructions to enable it (`skills/agent-role/README.md`). The methodology
+  rules layer (`rules/` in this repository: confirmation protocol, documentation
+  governance and others) is distributed manually, outside the installed Skills.
 
 ## Support matrix
 
@@ -84,7 +84,7 @@ does not rely on `context: fork` or hooks.
 
 | Path | Purpose |
 |---|---|
-| `skills/agent-role/` | Role routing Skill: `SKILL.md`, `roles/`, `specializations/`, `role-routing.md`, `command.md` |
+| `skills/agent-role/` | Role routing Skill: `SKILL.md`, `roles/`, `specializations/`, `command.md`, `role-routing.md` (optional router delivery) |
 | `skills/dev-loop/` | Dev Loop process Skill: `SKILL.md`, `workflows/`, `commands/`, `providers/`, `roles/`, `references/`, `scripts/`, `harnesses/` |
-| `rules/` | Methodology rules — manual layer, see Prerequisites |
+| `rules/` | Methodology rules, including the session routing rule — manual layer, see Prerequisites |
 | `docs/plans/` | Working plans, including the distribution plan |

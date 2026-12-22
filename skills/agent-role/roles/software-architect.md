@@ -31,8 +31,6 @@ implementation.
   `confirmation.md`.
 - Does not replace `system-analyst`: relies on an already-surfaced domain, does not
   redo requirements analysis.
-- Does not replace the `codebase-design` Skill: may use it as a reference for
-  deep-module technique and design vocabulary.
 
 ## Interaction with other norms
 - Observe the global `confirmation.md` before any mutation (mutations are atypical for

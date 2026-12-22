@@ -1,51 +1,98 @@
 ---
 name: agent-role
+version: 0.2.0
 description: >
   Select and execute a project role: system-analyst, software-architect,
-  senior-developer, qa-engineer, consultant. Resolve the active (role, domain)
-  pair per role-routing.md and load the matching specialization from
-  specializations/index.md for senior-developer, qa-engineer, and consultant.
-  Apply first on every request: before answering, load this Skill and route
-  the request to its role — including simple and non-professional requests,
-  where role-routing.md itself decides no role applies.
+  senior-developer, qa-engineer, consultant. On invocation this Skill resolves
+  the active (role, domain) pair from the request's end goal — or decides that
+  no professional role applies — and loads the matching role file and, where
+  required, the domain specialization from specializations/index.md.
 license: MIT
-compatibility: harness-agnostic (role-routing.md delivery into harness instructions is per-harness, see README.md)
+compatibility: harness-agnostic (automatic invocation is enabled by the optional router delivery in this package, see README.md)
 metadata:
   layer: global
 ---
 
 # Agent Role Skill
 
-## 1. Resolve the active role and specialization
+## 1. Resolve the active pair
 
-The active pair **(role, domain)** is selected by `role-routing.md`, provided by the
-`/agent-role` command, or specified explicitly by the user. If a pair is already
-known, do not select it again. If the user explicitly specifies a supported role, use
-it; resolve the domain from the task unless the user specified it.
+On each request, fix the pair **(role, domain)** before substantive work.
 
-Read `roles/index.md` to validate the role identifier and check whether specialization
-is required. The index is the single source of role mappings and specialization
-requirements. Do not infer file paths from identifiers.
+**Explicit role.** A role explicitly specified by the user — directly or via the
+`/agent-role` command (`command.md`) — is active: use it, do not resolve again.
+The domain under an explicit role is determined from the task.
 
-If the role requires specialization:
-1. Determine the domain (one of the role's domains in `roles/index.md`: backend,
-   frontend, ai). Reading the Domain Profile solely to determine the domain is
-   permitted; making project-specific decisions is not.
-2. Read `specializations/index.md` and resolve the pair (role, domain) to a
-   specialization file.
-3. If the domain cannot be determined reliably and the choice materially affects the
-   work, ask the user. Do not pick a neighboring specialization.
+**Resolution by the request.** Otherwise select the role by the user's end goal,
+not by the nearest preparatory step (code research and plan preparation are part
+of the profile role's work):
 
-If the role does not require specialization (`system-analyst`, `software-architect`),
-skip specialization resolution.
+| End goal | Role | Domain |
+|---|---|---|
+| Requirements and domain analysis without implementation | `system-analyst` | — |
+| Architectural proposal, technical trade-offs, a separate design stage | `software-architect` | — |
+| Implementation, defect fix, refactoring | `senior-developer` | backend / frontend / ai |
+| Test design, test-failure analysis, coverage assessment | `qa-engineer` | backend / frontend / ai |
+| Subject-expert consultation on ai/LLM | `consultant` | ai |
+| Ordinary questions and explanations | no professional role applies | — |
 
-If no role is known:
-1. Use `role-routing.md` if already loaded; otherwise read it from this Skill
-   directory and apply it.
-2. If the role still cannot be determined reliably and the choice materially affects
-   the work, ask the user.
+- Composite "design and implement" starts at `software-architect` (domain
+  `none`); the next role is chosen by the user or the orchestrator after the
+  architectural stage and its confirmation. The current role does not switch
+  itself and does not engage other roles.
+- Constraints like "analysis only", "prepare a plan", "change nothing until
+  confirmed" restrict allowable actions but do not cancel resolution.
+- A request that is genuinely unclear, e.g. "do something with module B", is
+  clarified with the user before selecting. Ambiguity in solution details is
+  not by itself a reason to postpone role selection; clarifying requirements is
+  part of the selected role's work.
+- A subagent session of a process skill resolves the pair the same way as a
+  top-level one; process documents name competences, never concrete roles —
+  the vocabulary below binds them.
 
-Do not run selection twice for the same task.
+**Domain.** Determined by the task substance, not by the file at hand:
+`backend` — server logic, persistence, integrations, background processing, API
+contracts on the server; `frontend` — client code, UI and interface state, API
+interaction from the client side; `ai` — models, agents, prompts, evals.
+Consultation on these stays with `consultant` + ai. An AI-related task without
+LLM-specific behavior routes by its primary change area. A task spanning
+backend and frontend takes the primary area, notes the adjacent part; the
+specialization is one. Where the domain cannot be determined reliably and it
+matters — ask the user; the Domain Profile may be read only to determine the
+domain, not to make project decisions.
+
+**Competence vocabulary.** Binding for process documents and sessions:
+
+| Competence | Binding |
+|---|---|
+| development competence of domain X | `senior-developer` + specialization X |
+| testing competence of domain X | `qa-engineer` + specialization X |
+| requirements-analysis competence | `system-analyst` |
+| architecture competence | `software-architect` |
+| AI/LLM consultation competence | `consultant` + specialization `ai` |
+
+Activities and their competences: implementation, refactoring, defect fix —
+development; task, integration, and gate review — development competence of
+the reviewed domain; integration-conflict resolution — development competence
+of the conflicting areas' domain; test design, verification of integrated
+behavior, regression — testing competence; requirements analysis and
+architectural consultation consulted by a process role — the corresponding
+competence above.
+
+**Attribution.** Every response of a routed session opens with the line
+`role: <identifier>` — or `role: <identifier>, specialization: <domain>` when a
+specialization is loaded. Omitting the line is a protocol violation; the line
+states facts and does not replace the role's report requirements.
+
+**Validation and loading.** Read `roles/index.md` to validate the role
+identifier and check the specialization requirement — the index is the single
+source of role mappings; do not infer file paths from identifiers. If the role
+requires specialization, determine the domain (one of the role's domains in the
+index), resolve the file through `specializations/index.md`; if the domain
+cannot be determined reliably and the choice materially affects the work, ask
+the user — do not pick a neighboring specialization. Roles without
+specialization (`system-analyst`, `software-architect`) skip it. Do not run
+selection twice for the same task.
 
 ## 2. Initialize the role
 

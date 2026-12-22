@@ -39,8 +39,8 @@ Material gaps — clarifying questions to the user; the workflow does not start.
 ### 2. Plan
 
 Decompose into slices/tasks: observable result per task, acceptance criteria in all
-states (loading/empty/error/boundary where applicable), dependencies, executor
-specialization. Per-slice dependency rules (which layer may call which) come from
+states (loading/empty/error/boundary where applicable), dependencies. Per-slice
+dependency rules (which layer may call which) come from
 project Rules; the plan does not invent them. Traceability: task — requirement.
 
 ### 3. Implement
