@@ -1,10 +1,13 @@
 ---
 name: agent-role
 description: >
-  Select and execute one of the project roles: system-analyst, software-architect,
-  senior-developer, qa-engineer, consultant. Use when a task requires role-specific
-  behavior. Resolves a (role, domain) pair and loads the matching specialization
-  from specializations/index.md for senior-developer, qa-engineer, and consultant.
+  Select and execute a project role: system-analyst, software-architect,
+  senior-developer, qa-engineer, consultant. Resolve the active (role, domain)
+  pair per role-routing.md and load the matching specialization from
+  specializations/index.md for senior-developer, qa-engineer, and consultant.
+  Apply first on every request: before answering, load this Skill and route
+  the request to its role — including simple and non-professional requests,
+  where role-routing.md itself decides no role applies.
 license: MIT
 compatibility: harness-agnostic (role-routing.md delivery into harness instructions is per-harness, see README.md)
 metadata:
